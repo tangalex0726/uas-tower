@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>UAS CONTROL CENTER · 塔台端</title>
+<style>
+:root{--bg:#060D18;--side:#0A1423;--p1:#0F1C2E;--p2:#15263B;--tx:#E8F1FB;--mu:#8FA5BD;--bl:#49B8FF;--ok:#4BD49B;--wn:#F5BD55;--cr:#FF6877;--sm:#B58CFF;--ln:#1f3550}
+*{box-sizing:border-box;margin:0}html,body{height:100%}
+body{background:var(--bg);color:var(--tx);font:13px/1.45 "Segoe UI","Noto Sans TC",system-ui,sans-serif;display:flex;overflow:hidden}
+.mono,.n{font-family:ui-monospace,Consolas,monospace}
+nav{width:196px;background:var(--side);border-right:1px solid var(--ln);display:flex;flex-direction:column;flex:none}
+.logo{padding:16px 14px;border-bottom:1px solid var(--ln);font-weight:700;letter-spacing:.12em}.logo small{display:block;color:var(--mu);font-weight:400;font-size:10px;margin-top:2px}
+nav button{background:none;border:0;border-left:3px solid transparent;color:var(--mu);text-align:left;padding:11px 14px;cursor:pointer;font:inherit}
+nav button small{display:block;font-size:10px;opacity:.7}nav button:hover{background:var(--p1)}nav button.on{color:var(--tx);border-color:var(--bl);background:var(--p1)}
+main{flex:1;display:flex;flex-direction:column;min-width:0}
+header{min-height:50px;border-bottom:1px solid var(--ln);display:flex;align-items:center;gap:8px;padding:6px 16px;background:var(--side);flex:none;flex-wrap:wrap}
+header h1{font-size:13px;font-weight:600}.sp{flex:1}
+.pill{border:1px solid var(--ln);padding:2px 9px;border-radius:2px;font-size:11px;color:var(--mu)}.pill.sim{color:var(--sm);border-color:var(--sm)}.pill.demo{color:var(--wn);border-color:var(--wn)}
+#bell{background:none;border:1px solid var(--ln);color:var(--tx);padding:3px 10px;cursor:pointer;font:inherit}#bell.hot{border-color:var(--cr);color:var(--cr)}
+#view{flex:1;overflow:auto;padding:12px}
+.p{background:var(--p1);border:1px solid var(--ln);padding:12px;margin-bottom:8px}.p h3{font-size:12px;color:var(--mu);font-weight:600;margin-bottom:8px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:8px}
+.k{background:var(--p1);border:1px solid var(--ln);padding:8px 12px}.k span{color:var(--mu);font-size:11px}.k b{display:block;font-size:24px;font-weight:500;font-family:ui-monospace,Consolas,monospace}
+.ov,.mon{display:grid;grid-template-columns:1fr 340px;gap:8px}.ov .map{height:48vh;min-height:340px}.span{grid-column:1/-1}.mon .map{min-height:440px;height:72vh}
+.col{display:flex;flex-direction:column;min-width:0}
+#map{position:relative;width:100%;height:100%;background:#060D18;border:1px solid var(--ln);overflow:hidden}#map canvas{display:block;touch-action:none}
+.ctl{position:absolute;top:8px;left:8px;display:flex;gap:4px;flex-wrap:wrap;max-width:calc(100% - 16px);z-index:2}
+.ctl button,.ctl select{background:rgba(10,20,35,.9);border:1px solid var(--ln);color:var(--mu);padding:3px 8px;font:11px inherit;cursor:pointer}.ctl button.on{color:var(--bl);border-color:var(--bl)}
+.leg{position:absolute;bottom:6px;left:8px;font-size:10px;color:var(--mu);pointer-events:none;background:rgba(6,13,24,.7);padding:2px 4px}.leg i{display:inline-block;width:9px;height:9px;margin:0 3px 0 8px;vertical-align:middle}
+.ok{color:var(--ok)}.wn{color:var(--wn)}.cr{color:var(--cr)}.bl{color:var(--bl)}.sm{color:var(--sm)}
+.b{display:inline-block;padding:1px 7px;border:1px solid var(--ln);font-size:11px;border-radius:2px}.b.ok{border-color:var(--ok)}.b.wn{border-color:var(--wn)}.b.cr{border-color:var(--cr)}.b.bl{border-color:var(--bl)}.b.sm{border-color:var(--sm)}
+table{width:100%;border-collapse:collapse;font-size:12px}th{color:var(--mu);font-weight:500;text-align:left;padding:5px 8px;border-bottom:1px solid var(--ln);font-size:11px;white-space:nowrap}td{padding:5px 8px;border-bottom:1px solid #16293f;vertical-align:top}
+tr.c{cursor:pointer}tr.c:hover td,tr.sel td{background:var(--p2)}.tw{overflow:auto;max-height:100%}
+.bar{height:6px;background:#0b1523;border:1px solid var(--ln)}.bar i{display:block;height:100%}
+.btn,button.a{background:var(--p2);border:1px solid var(--ln);color:var(--tx);padding:3px 9px;cursor:pointer;font:12px inherit;margin:2px 2px 2px 0}.btn:hover,button.a:hover{border-color:var(--bl)}.btn.pri{background:#0e3a57;border-color:var(--bl)}
+input,select,textarea{background:#0b1523;border:1px solid var(--ln);color:var(--tx);padding:5px 7px;font:12px inherit;width:100%}label{display:block;color:var(--mu);font-size:11px;margin:7px 0 2px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.row{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid #16293f}.row span:first-child{color:var(--mu);flex:none}.row span:last-child{text-align:right}
+.tl{display:flex;gap:4px;align-items:flex-end;height:130px}.tl div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;font-size:10px;text-align:center;color:var(--mu)}.tl i{display:block;margin-bottom:2px}
+#toast{position:fixed;bottom:16px;right:16px;display:flex;flex-direction:column;gap:6px;z-index:9}#toast div{background:var(--p2);border:1px solid var(--bl);padding:8px 12px;max-width:340px}
+.sev-CRITICAL{color:var(--cr)}.sev-WARNING{color:var(--wn)}.sev-INFO{color:var(--bl)}.note{color:var(--mu);font-size:11px}.empty{color:var(--mu);padding:10px 0}
+@media(max-width:860px){body{flex-direction:column-reverse}nav{width:100%;flex-direction:row;overflow-x:auto}.logo,nav small{display:none}nav button{white-space:nowrap;padding:8px 10px}.ov,.mon{grid-template-columns:1fr}.g4{grid-template-columns:1fr 1fr}#clk{display:none}}
+</style></head><body>
+<nav id="nav"><div class="logo">UAS CONTROL CENTER<small>無人機空域交通管理塔台</small></div></nav>
+<main><header><h1>UAS CONTROL CENTER 塔台端</h1><span id="mode" class="pill"></span><span class="pill demo">LOCAL DEMO MODE / BACKEND NOT CONNECTED</span><span class="pill bl" title="與飛手端透過同源 localStorage 連線，僅同一瀏覽器有效">飛手端橋接：同源本機（非雲端）</span><span class="sp"></span><span id="clk" class="mono"></span><button id="bell" onclick="go('alert')">通知 0</button><span class="pill">TWR-OP-01 王塔台員</span></header><div id="view"></div></main>
+<div id="toast"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+'use strict';
+/* ===== 01 UTIL ===== */
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const LAT0=24.0817,LON0=120.5410,KY=111320,KX=KY*Math.cos(LAT0*Math.PI/180),SIM=6,HR=36e5,now=()=>Date.now();
+const LL=(x,z)=>({lat:LAT0+z/KY,lon:LON0+x/KX}),XZ=(lat,lon)=>({x:(lon-LON0)*KX,z:(lat-LAT0)*KY});
+/* 時間：接受 ISO 字串或 Unix 毫秒；不合法回傳 null。內部一律存毫秒，顯示用瀏覽器本地時間 */
+const pt=v=>{if(v==null||v==='')return null;const s=String(v).trim(),n=typeof v==='number'?v:/^\d{12,}$/.test(s)?+s:Date.parse(s);return Number.isFinite(n)&&n>9e11&&n<4.2e12?n:null};
+const hh=t=>new Date(t).toLocaleTimeString('zh-TW',{hour12:false,hour:'2-digit',minute:'2-digit'});
+const dd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PADS={P0:{n:'塔台基地',x:0,z:0},P1:{n:'西南場站',x:-700,z:-600},P2:{n:'東南場站',x:650,z:-500},P3:{n:'東北場站',x:700,z:600},P4:{n:'西北場站',x:-600,z:550},P5:{n:'北部補給點',x:0,z:800}};
+const ZONES=[{id:'RA-01',n:'學校/醫院禁航區',x:250,z:150,r:180},{id:'RA-02',n:'電廠限制區',x:-350,z:-100,r:140}];
+const ST={normal:['正常','ok','#4BD49B'],warning:['警戒','wn','#F5BD55'],critical:['異常','cr','#FF6877'],ground:['地面待命','bl','#49B8FF']};
+const ATYPE={LOW_BATTERY:'低電量',LINK_WEAK:'通訊品質下降',LINK_LOST:'連線異常（通訊中斷）',RESTRICTED:'進入限制區',ROUTE_DEV:'航線偏離',ALT:'高度異常',CAP:'空域容量超限',TLM_STALE:'遙測資料過期',SRC:'資料來源異常'};
+const AST={SUBMITTED:['已送出','wn'],REVIEWING:['審核中','bl'],NEEDS_REVISION:['待補件/修改','bl'],APPROVED:['已核准(排程)','ok'],REJECTED:['已拒絕','cr'],WAITLISTED:['候補','wn'],CANCELLED:['已取消',''],COMPLETED:['已完成','ok']};
+const OPEN_ST=['SUBMITTED','REVIEWING','WAITLISTED'];
+const OLD_ST={PENDING:'SUBMITTED',CHANGE:'NEEDS_REVISION',WAITLIST:'WAITLISTED',DONE:'COMPLETED'};
+const BASIS={LIVE:'遙測確認完成',MANUAL:'人工結案（MANUAL）',SIMULATION:'模擬完成'};
+/* 幾何：真正的線段相交與線段間最短距離（局部 x/z 平面，單位 m） */
+const cr=(a,b,c)=>(b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x);
+function segD(p,a,b){const dx=b.x-a.x,dz=b.z-a.z,l=dx*dx+dz*dz||1,t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/l));return Math.hypot(p.x-a.x-t*dx,p.z-a.z-t*dz)}
+const xs=(a,b,c,d)=>cr(a,b,c)*cr(a,b,d)<0&&cr(c,d,a)*cr(c,d,b)<0;
+const segSegD=(a,b,c,d)=>xs(a,b,c,d)?0:Math.min(segD(a,c,d),segD(b,c,d),segD(c,a,b),segD(d,a,b));
+let toastErr=0;function toast(m){const e=document.createElement('div');e.textContent=m;$('#toast').append(e);setTimeout(()=>e.remove(),4200)}
+const durOf=(f,t)=>(Math.ceil(Math.hypot(PADS[f].x-PADS[t].x,PADS[f].z-PADS[t].z)/10/60)+2)*6e4;
+
+/* ===== 02 STORE（含版本與正規化） ===== */
+const DV=4,KEY='uas_tower_v4',OLDKEY='uas_tower_v3';
+const S={view:'overview',sel:null,cur:null,T:[],alerts:[],aid:0,apps:[],rid:0,recs:[],seen:{},simOn:0,simD:[],live:[],last:performance.now(),rf:'ALL',rq:'',af:'open',set:{max:14,warn:70,maxAlt:150,minAlt:30,night:8}};
+function normApp(o){if(!o||typeof o!=='object')return null;const f=o.from,t=o.to,st=pt(o.start);if(!PADS[f]||!PADS[t]||f===t||!o.drone||st==null)return null;let en=pt(o.end);if(!(en>st))en=st+durOf(f,t);const al=+o.alt;
+ const status=AST[o.status]?o.status:OLD_ST[o.status]||'SUBMITTED';
+ return{id:String(o.id||''),op:o.op||'未具名',acct:o.acct||'—',drone:String(o.drone),name:o.name||'未命名任務',pu:o.pu||'—',from:f,to:t,start:st,end:en,alt:Number.isFinite(al)&&al>=0&&al<=500?al:80,submitted:pt(o.submitted)||now(),status,note:o.note||'',ver:+o.ver||1,demo:!!o.demo,via:o.via||'',bt:+o.bt||0,hist:Array.isArray(o.hist)?o.hist:[]}}
+function nid(){let i;do{i='APP-'+String(++S.rid).padStart(3,'0')}while(S.apps.some(a=>a.id===i));return i}
+function saveS(){try{localStorage.setItem(KEY,JSON.stringify({v:DV,apps:S.apps,rid:S.rid,alerts:S.alerts,aid:S.aid,recs:S.recs,set:S.set}))}catch(e){if(!toastErr){toastErr=1;toast('無法寫入 localStorage，資料不會保留')}}}
+function loadS(){let j=null;try{j=JSON.parse(localStorage.getItem(KEY)||localStorage.getItem(OLDKEY)||'null')}catch(e){toast('本機資料損毀，已以空資料啟動（原資料未被刪除）')}
+ if(!j||typeof j!=='object')return;
+ S.rid=+j.rid||0;S.aid=+j.aid||0;Object.assign(S.set,j.set||{});const ids=new Set();
+ S.apps=(Array.isArray(j.apps)?j.apps:[]).map(normApp).filter(Boolean).map(a=>{if(!a.id||ids.has(a.id)){a.id=nid()}ids.add(a.id);return a});
+ S.alerts=(Array.isArray(j.alerts)?j.alerts:[]).filter(a=>a&&a.id).map(a=>({id:a.id,key:a.key||a.id,time:pt(a.time)||now(),src:a.src||(a.sim?'SIMULATION':'LIVE'),drone:a.drone||'',type:ATYPE[a.type]?a.type:'SRC',sev:a.sev||'WARNING',status:a.status==='ACK'?'ACKNOWLEDGED':['OPEN','ACKNOWLEDGED','RESOLVED'].includes(a.status)?a.status:'OPEN',who:a.who||'—',log:Array.isArray(a.log)?a.log:[],rec:a.rec||(a.src==='SIMULATION'||a.sim?now():0),last:a.last||'—'}));
+ S.alerts.forEach(a=>{if(!a.rec&&a.status!=='RESOLVED')S.seen[a.key]=1});
+ S.recs=(Array.isArray(j.recs)?j.recs:[]).filter(r=>r&&r.id).map(r=>({id:r.id,app:r.app||'',date:r.date||'',drone:String(r.drone||''),type:r.type||'—',start:r.start||'',end:r.end||'',route:r.route||'',alt:r.alt||0,res:r.res||'完成',src:['LIVE','SIMULATION','MANUAL'].includes(r.src)?r.src:'MANUAL'}))}
+
+/* ===== 03 資料層（本機 DEMO；未來改 fetch 後端） =====
+ getLiveTelemetry() 目前永遠為空：尚未串接 AT32 或任何真實遙測設備。
+ 預留格式：{droneId,latitude,longitude,altitude,speed,heading,battery,link,missionId,timestamp,plan:[{x,z}]} */
+const BR={K:'uas_bridge_v1',ch:typeof BroadcastChannel!=='undefined'?new BroadcastChannel('uas_bridge'):null,
+ read(){try{const j=JSON.parse(localStorage.getItem(this.K)||'null');return j&&j.m&&typeof j.m==='object'?j:{v:1,m:{}}}catch(e){return{v:1,m:{}}}},
+ write(b){try{localStorage.setItem(this.K,JSON.stringify(b));if(this.ch)this.ch.postMessage(1);return true}catch(e){return false}},
+ on(fn){if(this.ch)this.ch.onmessage=()=>fn();addEventListener('storage',e=>{if(e.key===this.K)fn()})}};
+/* 飛手端橋接（同源 localStorage + BroadcastChannel；僅同一瀏覽器，非雲端）。飛手端寫 req，塔台端寫 resp */
+function bridgeIn(){const b=BR.read();let n=0;for(const[id,e]of Object.entries(b.m)){const r=e&&e.req;if(!r||!r.pilot)continue;let a=S.apps.find(x=>x.id===id);const wn=r.wps&&r.wps.length?'；含 '+r.wps.length+' 個航點，塔台檢查僅以起降直線計':'';
+ if(!a){if(r.status!=='SUBMITTED')continue;a=normApp({id,op:r.pilot.name,acct:r.pilot.id,drone:r.drone&&r.drone.serial,name:r.name,pu:r.purpose,from:r.from,to:r.to,start:r.start,end:r.end,alt:r.alt,status:'SUBMITTED',ver:r.ver,submitted:r.t,via:'PILOT',bt:r.t,hist:[{t:now(),who:r.pilot.name,act:'SUBMIT',note:'來自飛手端（同源本機橋接）'+wn}]});
+  if(!a){e.resp={status:'REJECTED',note:'塔台端驗證失敗：資料格式不合法',t:now(),by:'TWR-OP-01'};BR.write(b);continue}
+  if(e.resp&&AST[e.resp.status])a.status=e.resp.status;S.apps.unshift(a);n++}
+ else if(a.via==='PILOT'&&r.t>(a.bt||0)){a.bt=r.t;if(r.status==='CANCELLED'){if(!['COMPLETED','REJECTED','CANCELLED'].includes(a.status)){a.status='CANCELLED';a.hist.push({t:now(),who:r.pilot.name,act:'CANCEL',note:'飛手端取消'});n++}}
+  else if(r.ver>a.ver){const t=normApp({id,drone:r.drone&&r.drone.serial,name:r.name,pu:r.purpose,from:r.from,to:r.to,start:r.start,end:r.end,alt:r.alt});if(t){Object.assign(a,{drone:t.drone,name:t.name,pu:t.pu,from:t.from,to:t.to,start:t.start,end:t.end,alt:t.alt,ver:r.ver,status:'SUBMITTED',note:''});a.hist.push({t:now(),who:r.pilot.name,act:'RESUBMIT',note:'飛手端重送第 '+r.ver+' 版'+wn});n++}}}}
+ if(n)saveS();return n}
+function bridgeOut(a){if(a.via!=='PILOT')return;const b=BR.read(),e=b.m[a.id];if(!e)return;e.resp={status:a.status,note:a.note||'',t:now(),from:a.from,to:a.to,start:a.start,end:a.end,alt:a.alt,by:'TWR-OP-01'};BR.write(b)}
+function bridgeSync(){const n=bridgeIn();if(n){toast('收到飛手端更新 '+n+' 筆');if(S.view==='request')go('request');else refresh()}}
+const API={
+ getApplications(){return S.apps},getApplicationById(id){return S.apps.find(a=>a.id===id)},
+ updateApplicationStatus(id,status,note,act){const a=this.getApplicationById(id);if(!a||!AST[status])return false;a.status=status;a.note=note||'';a.hist.push({t:now(),who:'TWR-OP-01',act:act||status,note:note||''});saveS();bridgeOut(a);return true},
+ getFlightSchedules(){return S.apps.filter(a=>a.status==='APPROVED').map(a=>({k:a.drone,s:a.start,e:a.end,src:a.id,from:a.from,to:a.to,alt:a.alt}))},
+ getLiveTelemetry(){return S.live},getAirspaceStatus(){return cap()},getAlerts(){return S.alerts},getFlightRecords(){return S.recs},
+ importApplications(arr){let n=0,bad=0;for(const o of arr){const a=normApp(Object.assign({},o,{status:'SUBMITTED',hist:[],ver:1,submitted:now()}));if(!a){bad++;continue}
+  if(!a.id||S.apps.some(x=>x.id===a.id))a.id=nid();a.hist.push({t:now(),who:a.op,act:'SUBMIT',note:'第 1 版送審'});S.apps.unshift(a);n++}saveS();return[n,bad]}};
+const SIMP={
+ add(o){S.simD.push({id:o.id,x:PADS[o.pad].x,z:PADS[o.pad].z,alt:0,a0:o.alt,sp:o.sp,bat:o.bat,h:0,link:'ok',fly:0,dest:o.dest,ts:now(),from:o.pad,t0:0})},
+ cmd(id,c){const d=S.simD.find(x=>x.id===id);if(!d)return;
+  if(c==='takeoff'&&!d.fly){d.fly=1;d.alt=d.a0;d.t0=now();d.from=Object.keys(PADS).find(k=>PADS[k].x===d.x&&PADS[k].z===d.z)||d.from}
+  if(c==='land')this.land(d);if(c==='weak')d.link='weak';if(c==='lost')d.link='lost';if(c==='ok')d.link='ok'},
+ land(d){if(d.fly&&d.t0)S.recs.unshift({id:'FLT-S'+String(++S.rid).padStart(3,'0'),app:'',date:dd(d.t0),drone:d.id,type:'—',start:hh(d.t0),end:hh(now()),route:d.from+'→'+(d.dest||'?'),alt:d.a0,res:'完成',src:'SIMULATION'});d.fly=0;d.alt=0;d.t0=0;saveS()},
+ step(dt){for(const d of S.simD){if(d.link!=='lost')d.ts=now();if(!d.fly||d.link==='lost')continue;d.bat=Math.max(0,d.bat-.05*dt);
+  const g=PADS[d.dest];if(!g)continue;const dx=g.x-d.x,dz=g.z-d.z,L=Math.hypot(dx,dz),mv=d.sp*SIM*dt;if(L>1)d.h=(Math.atan2(dx,dz)*180/Math.PI+360)%360;
+  if(L<=mv){d.x=g.x;d.z=g.z;this.land(d)}else{d.x+=dx/L*mv;d.z+=dz/L*mv}}}};
+function allTel(){const L=[];for(const t of API.getLiveTelemetry()){const ts=pt(t.timestamp),la=+t.latitude,lo=+t.longitude;if(ts==null||!t.droneId||!isFinite(la)||!isFinite(lo)||Math.abs(la)>90||Math.abs(lo)>180)continue;const p=XZ(la,lo),alt=+t.altitude||0;
+  L.push({id:String(t.droneId),x:p.x,z:p.z,alt,sp:+t.speed||0,h:+t.heading||0,bat:+t.battery||0,link:t.link||'ok',ts,ground:alt<=0,plan:t.plan||[],mission:t.missionId||'—',src:'LIVE'})}
+ const M=S.simOn?S.simD.map(d=>({id:d.id,x:d.x,z:d.z,alt:d.alt,sp:d.fly?d.sp:0,h:d.h,bat:d.bat,link:d.link,ts:d.ts,ground:!d.fly,plan:d.fly&&PADS[d.dest]?[{x:d.x,z:d.z},PADS[d.dest]]:[],mission:'SIM',src:'SIMULATION'})):[];return L.concat(M)}
+
+/* ===== 04 領域邏輯 ===== */
+const limitAt=t=>{const h=new Date(t).getHours();return h>=6&&h<18?S.set.max:Math.min(S.set.max,S.set.night)};
+/* 容量：僅「真實」來源（LIVE 遙測＋已核准排程），以機號去重；SIMULATION 另算 */
+const sch=()=>{const t=now(),L=[];for(const d of S.T){if(d.src!=='LIVE'||d.ground)continue;const e=d.plan[d.plan.length-1],v=e&&d.sp>0?Math.hypot(d.x-e.x,d.z-e.z)/d.sp*1e3:6e4;L.push({k:d.id,s:t,e:d.link==='lost'||d.bad?Infinity:t+Math.max(v,6e4),src:'LIVE'})}return L.concat(API.getFlightSchedules())};
+const occ=(a,b,ex,dr)=>new Set(sch().filter(x=>x.s<b&&a<x.e&&x.src!==ex&&x.k!==dr).map(x=>x.k)).size;
+const cap=()=>{const u=occ(now(),now()+1),l=limitAt(now()),p=u/l;return{u,l,p,left:Math.max(0,l-u),st:p>=1?['已滿 · 禁止核准','cr']:p*100>=S.set.warn?['高度壅塞警戒','wn']:['正常','ok']}};
+const simN=()=>S.T.filter(d=>d.src==='SIMULATION'&&!d.ground).length;
+function derive(){S.T=allTel().map(t=>{t.uid=t.src+':'+t.id;t.age=now()-t.ts;t.bad=!(t.age<=5000);let s=t.ground?'ground':'normal';
+ if(!t.ground){t.zone=ZONES.find(z=>Math.hypot(t.x-z.x,t.z-z.z)<z.r);t.off=t.plan.length>1?Math.min(...t.plan.slice(1).map((b,i)=>segD(t,t.plan[i],b))):0;
+  if(t.bat<15||t.zone||t.link==='lost')s='critical';else if(t.bat<25||t.link==='weak'||t.bad||t.off>150||t.alt>S.set.maxAlt||t.alt<S.set.minAlt)s='warning'}
+ t.status=s;return t})}
+const lastPos=t=>{const p=LL(t.x,t.z);return p.lat.toFixed(5)+', '+p.lon.toFixed(5)+' / '+t.alt+'m'+(t.bad||t.link==='lost'?'（最後已知，非即時）':'')};
+function evalAlerts(){const A={},add=(d,type,sev)=>{A[d.src+':'+d.id+':'+type]={d,type,sev,pos:lastPos(d)}};
+ for(const d of S.T){if(d.ground)continue;if(d.bat<25)add(d,'LOW_BATTERY',d.bat<15?'CRITICAL':'WARNING');if(d.link==='weak')add(d,'LINK_WEAK','WARNING');if(d.link==='lost')add(d,'LINK_LOST','CRITICAL');
+  if(d.bad&&d.link!=='lost')add(d,'TLM_STALE','WARNING');if(d.zone)add(d,'RESTRICTED','CRITICAL');if(d.off>150)add(d,'ROUTE_DEV','WARNING');if(d.alt>S.set.maxAlt||d.alt<S.set.minAlt)add(d,'ALT','WARNING')}
+ const c=cap();if(c.p*100>=S.set.warn)A['SYSTEM::CAP']={d:{id:'',src:'SYSTEM',x:0,z:0,alt:0},type:'CAP',sev:c.p>=1?'CRITICAL':'WARNING',pos:'—'};
+ for(const[k,v]of Object.entries(A)){if(!S.seen[k]){S.seen[k]=1;S.alerts.unshift({id:'EVT-'+String(++S.aid).padStart(4,'0'),key:k,time:now(),src:v.d.src,drone:v.d.id,type:v.type,sev:v.sev,status:'OPEN',who:'—',log:[],rec:0,last:v.pos});if(v.sev==='CRITICAL')toast('CRITICAL：'+(v.d.id||'空域')+' '+ATYPE[v.type])}
+  else{const a=S.alerts.find(a=>a.key===k&&!a.rec);if(a){if(v.sev==='CRITICAL'&&a.sev!=='CRITICAL'){a.sev='CRITICAL';a.log.push(hh(now())+' 升級為 CRITICAL')}if(v.type!=='LINK_LOST')a.last=v.pos}}}
+ for(const k of Object.keys(S.seen))if(!A[k]){delete S.seen[k];S.alerts.filter(a=>a.key===k&&!a.rec).forEach(a=>{a.rec=now();a.log.push(hh(now())+' 異常條件消失，已恢復')})}}
+const openAl=()=>S.alerts.filter(a=>a.status!=='RESOLVED').length;
+const adur=a=>{const s=Math.round(((a.rec||now())-a.time)/1e3);return(s<120?s+' 秒':Math.round(s/60)+' 分')+' '+(a.rec?'<span class="ok">恢復 '+hh(a.rec)+'</span>':'<span class="wn">持續中</span>')};
+/* 衝突檢查（專題原型簡化風險提示，非正式航空安全標準）。回傳 [項目,通過(true/false/null=資訊),說明] */
+function check(q){const a=PADS[q.from],b=PADS[q.to],s=S.set,R=[],oth=S.apps.filter(o=>o.id!==q.id&&o.status==='APPROVED'),id=l=>l.map(o=>o.id).join('、');
+ const valid=a&&b&&q.from!==q.to&&q.start>0&&q.end>q.start&&Number.isFinite(q.alt);R.push(['資料有效性',!!valid,valid?'時間、起降點、高度格式正確':'時間或航線資料不合法']);if(!valid)return R;
+ const hit=ZONES.filter(z=>segD(z,a,b)<z.r+30);R.push(['限制區交會',!hit.length,hit.length?'航線進入/接近 '+hit.map(z=>z.id).join('、')+'（30m 緩衝）':'未進入限制區']);
+ const sp=oth.filter(o=>segSegD(a,b,PADS[o.from],PADS[o.to])<60),tm=oth.filter(o=>o.start<q.end&&q.start<o.end),both=sp.filter(o=>tm.includes(o)),cf=both.filter(o=>Math.abs(o.alt-q.alt)<40);
+ R.push(['空間交會（資訊）',null,sp.length?'與 '+id(sp)+' 航線距離<60m 或相交':'無']);R.push(['時間重疊（資訊）',null,tm.length?'與 '+id(tm)+' 時段重疊':'無']);
+ R.push(['排程衝突（空間+時間+高度差<40m）',!cf.length,cf.length?'衝突：'+id(cf):both.length?'空間與時間重疊，但高度差≥40m':'無衝突']);
+ const sd=oth.filter(o=>o.drone===q.drone&&o.start<q.end&&q.start<o.end);R.push(['同機重複排程',!sd.length,sd.length?q.drone+' 與 '+id(sd)+' 重疊':'無']);
+ const lv=S.T.filter(t=>t.src==='LIVE'&&!t.ground),fresh=lv.filter(t=>!t.bad),near=fresh.filter(t=>q.start<now()+3e5&&segD(t,a,b)<60&&Math.abs(t.alt-q.alt)<40),stale=lv.filter(t=>t.bad);
+ R.push(['即時遙測衝突',!near.length&&!lv.some(t=>t.id===q.drone),near.length?'與 '+near.map(t=>t.id).join('、')+' 即時位置過近':lv.some(t=>t.id===q.drone)?q.drone+' 目前飛行中':stale.length?'有 '+stale.length+' 筆遙測過期（STALE），建議重新檢查':'無有效即時遙測衝突']);
+ const n=occ(q.start,q.end,q.id,q.drone),l=limitAt(q.start);R.push(['空域容量（僅真實資料）',n<l,'同時預估 '+n+' 架 / 上限 '+l+'（排程＋實際遙測，機號去重；模擬不計入）']);
+ R.push(['高度限制',q.alt<=s.maxAlt&&q.alt>=s.minAlt,'申請 '+q.alt+'m，允許 '+s.minAlt+'–'+s.maxAlt+'m']);R.push(['起飛時間',q.start>=now()-6e4,q.start>=now()-6e4?'有效':'起飛時間已過']);return R}
+const slots=q=>{const o=[],d=q.end-q.start,n0=Math.ceil(now()/9e5)*9e5;for(let t=n0;t<n0+24*HR&&o.length<4;t+=9e5)if(occ(t,t+d,q.id,q.drone)<limitAt(t)&&t!==q.start)o.push(hh(t));return o};
+
+/* ===== 05 3D 空域 ===== */
+const SXZ=.1,SY=.4,P3=(x,z,a)=>new THREE.Vector3(x*SXZ,a*SY,-z*SXZ);
+const MAP=document.createElement('div');MAP.id='map';
+const NT=1500,V={d:{},show:{live:1,sim:1,routes:1,trails:1,sched:1,zones:1,layers:1},band:'all',sk:null};let R3,SC,CM,O={th:.7,ph:1,r:250,ty:12},ring,lastTr=0,gl=true;
+function sprite(txt,col){const c=document.createElement('canvas');c.width=160;c.height=40;const x=c.getContext('2d');x.font='bold 22px monospace';x.fillStyle=col;x.fillText(txt,4,28);const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthTest:false}));s.scale.set(16,4,1);return s}
+const disp=o=>o.traverse(c=>{if(c.geometry)c.geometry.dispose();if(c.material){if(c.material.map)c.material.map.dispose();c.material.dispose()}});
+function init3d(){
+ MAP.innerHTML='<div class="ctl">'+[['live','LIVE 遙測'],['sim','模擬'],['routes','航線'],['trails','航跡'],['sched','核准排程航線'],['zones','限制區'],['layers','高度層']].map(k=>`<button class="on" data-k="${k[0]}">${k[1]}</button>`).join('')+'<select id="band"><option value="all">全部高度</option><option value="0-50">0–50m</option><option value="50-100">50–100m</option><option value="100-999">100m 以上</option></select></div><div class="leg"><i style="background:#4BD49B"></i>LIVE 遙測（錐形）<i style="background:#B58CFF"></i>SIMULATION（菱形）<i style="background:#F5BD55"></i>排程航線（預定，非航跡）<i style="background:#8FA5BD"></i>航跡<i style="background:#FF6877"></i>限制區　示意空域，非正式航空圖資</div>';
+ if(typeof THREE==='undefined'){gl=false;MAP.insertAdjacentHTML('beforeend','<p class="cr" style="padding:50px">Three.js 載入失敗（需網路存取 cdnjs），3D 地圖無法使用，其他功能不受影響。</p>');return}
+ try{R3=new THREE.WebGLRenderer({antialias:true})}catch(e){gl=false;MAP.insertAdjacentHTML('beforeend','<p class="cr" style="padding:50px">此瀏覽器無法初始化 WebGL，3D 地圖無法使用，其他功能不受影響。</p>');return}
+ R3.setPixelRatio(Math.min(devicePixelRatio,2));MAP.prepend(R3.domElement);SC=new THREE.Scene();SC.background=new THREE.Color(0x060D18);SC.fog=new THREE.Fog(0x060D18,300,700);CM=new THREE.PerspectiveCamera(50,1,1,2000);
+ SC.add(new THREE.GridHelper(200,20,0x2a4a6b,0x15283d));
+ const box=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(200,60,200)),new THREE.LineBasicMaterial({color:0x49B8FF,transparent:true,opacity:.45}));box.position.y=30;SC.add(box);
+ V.layers=new THREE.Group();[50,100,150].forEach(h=>{const y=h*SY,l=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[-100,-100],[100,-100],[100,100],[-100,100]].map(p=>new THREE.Vector3(p[0],y,p[1]))),new THREE.LineBasicMaterial({color:0x49B8FF,transparent:true,opacity:.22}));V.layers.add(l);const s=sprite(h+'m','#8FA5BD');s.position.set(-104,y,100);V.layers.add(s)});SC.add(V.layers);
+ V.zones=new THREE.Group();ZONES.forEach(z=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(z.r*SXZ,z.r*SXZ,60,40,1,true),new THREE.MeshBasicMaterial({color:0xFF6877,transparent:true,opacity:.16,side:THREE.DoubleSide,depthWrite:false}));m.position.set(z.x*SXZ,30,-z.z*SXZ);V.zones.add(m);const s=sprite(z.id,'#FF6877');s.position.set(z.x*SXZ,64,-z.z*SXZ);V.zones.add(s)});SC.add(V.zones);
+ V.sched=new THREE.Group();SC.add(V.sched);
+ for(const[k,p]of Object.entries(PADS)){const s=sprite(k,'#8FA5BD');s.position.set(p.x*SXZ,2,-p.z*SXZ);SC.add(s)}
+ ring=new THREE.Mesh(new THREE.RingGeometry(3.4,4,32),new THREE.MeshBasicMaterial({color:0xE8F1FB,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.visible=false;SC.add(ring);
+ const el=R3.domElement,ptr=new Map();let moved=0,pd=0;
+ el.addEventListener('pointerdown',e=>{el.setPointerCapture(e.pointerId);ptr.set(e.pointerId,e);moved=0;pd=0});
+ el.addEventListener('pointermove',e=>{if(!ptr.has(e.pointerId))return;const p=ptr.get(e.pointerId);ptr.set(e.pointerId,e);
+  if(ptr.size===2){const[a,b]=[...ptr.values()],d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);if(pd)O.r=Math.max(60,Math.min(520,O.r*pd/d));pd=d;moved=9}
+  else{O.th-=(e.clientX-p.clientX)*.007;O.ph=Math.max(.15,Math.min(1.5,O.ph-(e.clientY-p.clientY)*.007));moved+=Math.abs(e.clientX-p.clientX)+Math.abs(e.clientY-p.clientY)}});
+ el.addEventListener('pointerup',e=>{ptr.delete(e.pointerId);pd=0;if(moved<5)pick(e)});el.addEventListener('pointercancel',e=>ptr.delete(e.pointerId));
+ el.addEventListener('wheel',e=>{e.preventDefault();O.r=Math.max(60,Math.min(520,O.r*(1+e.deltaY*.001)))},{passive:false});
+ MAP.addEventListener('click',e=>{const k=e.target.dataset&&e.target.dataset.k;if(k){V.show[k]=!V.show[k];e.target.classList.toggle('on')}});
+ $('#band',MAP).onchange=e=>V.band=e.target.value;
+ const rs=()=>{const w=MAP.clientWidth,h=MAP.clientHeight;if(w&&h){R3.setSize(w,h);CM.aspect=w/h;CM.updateProjectionMatrix()}};
+ if(typeof ResizeObserver!=='undefined')new ResizeObserver(rs).observe(MAP);else{addEventListener('resize',rs);setInterval(rs,1000)}}
+function mk(t){const o={};o.g=new THREE.Group();const sim=t.src==='SIMULATION';
+ o.cone=new THREE.Mesh(sim?new THREE.OctahedronGeometry(2.2):new THREE.ConeGeometry(1.6,5,6).rotateX(Math.PI/2),new THREE.MeshBasicMaterial({color:0x4BD49B,transparent:true}));if(!sim)o.cone.scale.setScalar(1.6);o.cone.userData.uid=t.uid;o.g.add(o.cone);
+ o.lab=sprite((sim?'SIM ':'')+t.id,sim?'#B58CFF':'#E8F1FB');o.lab.position.y=4;o.g.add(o.lab);SC.add(o.g);
+ o.v=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(0,-1,0)]),new THREE.LineBasicMaterial({color:0x49B8FF,transparent:true,opacity:.35}));SC.add(o.v);
+ o.tr=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0x8FA5BD,transparent:true,opacity:.7}));o.tp=new Float32Array(NT*3);o.tn=0;o.tr.geometry.setAttribute('position',new THREE.BufferAttribute(o.tp,3));o.tr.geometry.setDrawRange(0,0);o.tr.frustumCulled=false;SC.add(o.tr);
+ o.rt=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:sim?0xB58CFF:0x49B8FF,transparent:true,opacity:.55}));SC.add(o.rt);return V.d[t.uid]=o}
+function rmObj(k){const o=V.d[k];[o.g,o.v,o.tr,o.rt].forEach(x=>{SC.remove(x);disp(x)});delete V.d[k]}
+function pick(e){const r=R3.domElement.getBoundingClientRect(),m=new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),rc=new THREE.Raycaster();rc.setFromCamera(m,CM);
+ const h=rc.intersectObjects(Object.values(V.d).filter(o=>o.g.visible).map(o=>o.cone))[0];S.sel=h?h.object.userData.uid:null;refresh()}
+function frame(){requestAnimationFrame(frame);const t=performance.now(),dt=Math.min(.1,(t-(frame.l||t))/1e3);frame.l=t;S.last=t;if(S.simOn)SIMP.step(dt);derive();if(!gl)return;
+ const[lo,hi]=V.band==='all'?[-1,9999]:V.band.split('-').map(Number),cur=new Set();
+ S.T.forEach(d=>{cur.add(d.uid);const o=V.d[d.uid]||mk(d),p=P3(d.x,d.z,d.alt),sim=d.src==='SIMULATION',col=d.status==='normal'&&sim?0xB58CFF:parseInt(ST[d.status][2].slice(1),16),on=sim?V.show.sim:V.show.live;
+  o.g.position.copy(p);o.g.rotation.y=Math.PI-d.h*Math.PI/180;o.cone.material.color.set(col);o.cone.material.opacity=d.bad||d.link==='lost'?.4:1;o.v.position.set(p.x,0,p.z);o.v.scale.y=d.alt*SY||.01;
+  o.g.visible=o.v.visible=on&&((d.alt>=lo&&d.alt<=hi)||(d.ground&&V.band==='all'));o.tr.visible=o.g.visible&&!!V.show.trails;
+  const pk=d.plan.map(q=>q.x+','+q.z).join(';')+d.alt;if(o.pk!==pk&&d.plan.length>1){o.pk=pk;o.rt.geometry.dispose();o.rt.geometry=new THREE.BufferGeometry().setFromPoints(d.plan.map(q=>P3(q.x,q.z,d.alt||60)))}
+  o.rt.visible=!!V.show.routes&&o.g.visible&&d.plan.length>1&&!d.ground;
+  if(d.ground){o.tn=0;o.tr.geometry.setDrawRange(0,0)}else if(t-lastTr>400&&!d.bad&&d.link!=='lost'){if(o.tn>=NT){o.tp.copyWithin(0,3);o.tn=NT-1}o.tp.set([p.x,p.y,p.z],o.tn*3);o.tn++;o.tr.geometry.setDrawRange(0,o.tn);o.tr.geometry.attributes.position.needsUpdate=true}});
+ Object.keys(V.d).forEach(k=>{if(!cur.has(k))rmObj(k)});if(t-lastTr>400)lastTr=t;
+ const ap=S.apps.filter(a=>a.status==='APPROVED'),sk=ap.map(a=>a.id+a.from+a.to+a.alt).join();
+ if(sk!==V.sk){V.sk=sk;V.sched.children.slice().forEach(c=>{V.sched.remove(c);c.geometry.dispose();c.material.dispose()});ap.forEach(a=>V.sched.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([P3(PADS[a.from].x,PADS[a.from].z,a.alt),P3(PADS[a.to].x,PADS[a.to].z,a.alt)]),new THREE.LineBasicMaterial({color:0xF5BD55,transparent:true,opacity:.7}))))}
+ V.sched.visible=!!V.show.sched;V.zones.visible=!!V.show.zones;V.layers.visible=!!V.show.layers;
+ const so=S.sel&&V.d[S.sel];ring.visible=!!(so&&so.g.visible);if(so)ring.position.copy(so.g.position),ring.position.y-=3;
+ CM.position.set(O.r*Math.sin(O.ph)*Math.sin(O.th),O.ty+O.r*Math.cos(O.ph),O.r*Math.sin(O.ph)*Math.cos(O.th));CM.lookAt(0,O.ty,0);R3.render(SC,CM)}
+
+/* ===== 06 畫面 ===== */
+const NAV=[['overview','塔台總覽','TOWER OVERVIEW'],['monitor','空域監控','AIRSPACE MONITORING'],['request','申請受理中心','APPLICATION CENTER'],['airspace','空域管理','AIRSPACE MGMT'],['alert','異常管理','ALERT MGMT'],['record','飛行紀錄','FLIGHT RECORDS']];
+$('#nav').insertAdjacentHTML('beforeend',NAV.map(n=>`<button data-v="${n[0]}" onclick="go('${n[0]}')">${n[1]}<small>${n[2]}</small></button>`).join(''));
+const bd=s=>`<span class="b ${ST[s][1]}">${ST[s][0]}</span>`,sb=s=>`<span class="b ${AST[s][1]}">${AST[s][0]}</span>`,srcb=t=>t==='SIMULATION'?'<span class="b sm">SIMULATION</span>':t==='MANUAL'?'<span class="b wn">MANUAL</span>':'<span class="b ok">LIVE</span>';
+const bat=b=>`<div class="bar" style="width:70px;display:inline-block;vertical-align:middle"><i style="width:${b}%;background:${b<15?'#FF6877':b<25?'#F5BD55':'#4BD49B'}"></i></div> <span class="n">${b.toFixed(0)}%</span>`;
+const kp=(l,v,c='')=>`<div class="k"><span>${l}</span><b class="${c}">${v}</b></div>`;
+const airN=()=>S.T.filter(d=>d.src==='LIVE'&&!d.ground).length;
+function detail(){const d=S.T.find(x=>x.uid===S.sel);if(!d)return'<div class="p"><h3>無人機資訊</h3><p class="note">點擊 3D 空域中的飛行器或清單項目以檢視。已核准排程不等於飛行中，沒有遙測的排程不會顯示為飛行器。</p></div>';
+ const mz=Math.min(...ZONES.map(z=>Math.hypot(d.x-z.x,d.z-z.z)-z.r)),stale=d.bad||d.link==='lost',p=LL(d.x,d.z);
+ const act=d.ground?'地面待命':d.link==='lost'?'通訊中斷，位置為最後已知（非即時）':d.bad?'遙測逾時 '+(d.age/1e3).toFixed(0)+' 秒（STALE），位置非即時':d.zone?'位於限制空域 '+d.zone.id:d.off>150?'偏離航線 '+d.off.toFixed(0)+'m':'沿預定航線';
+ const rt=d.plan.length>1?d.plan.map(q=>q.x.toFixed(0)+','+q.z.toFixed(0)).join(' → '):'無';
+ return`<div class="p"><h3>${esc(d.id)} ${bd(d.status)} ${srcb(d.src)}</h3><div class="row"><span>資料來源</span><span>${d.src}</span></div><div class="row"><span>任務 ID</span><span>${esc(d.mission)}</span></div><div class="row"><span>目前狀態</span><span>${act}</span></div><div class="row"><span>高度 / 速度</span><span class="n">${d.alt} m / ${d.sp} m/s</span></div><div class="row"><span>電池</span><span>${bat(d.bat)}</span></div><div class="row"><span>連線</span><span class="${d.link==='ok'?'ok':d.link==='weak'?'wn':'cr'}">${{ok:'良好',weak:'品質下降',lost:'中斷'}[d.link]||d.link}</span></div><div class="row"><span>距限制區</span><span class="n">${d.ground?'—':mz.toFixed(0)+' m'}</span></div><div class="row"><span>${stale?'最後已知座標':'座標'}</span><span class="n">${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}</span></div><div class="row"><span>資料更新</span><span class="n">${dd(d.ts)} ${new Date(d.ts).toLocaleTimeString('zh-TW',{hour12:false})}</span></div><div class="row"><span>航線(x,z m)</span><span class="n">${rt}</span></div>${d.src==='SIMULATION'?'<p class="note" style="margin-top:6px">模擬資料，非真實遙測</p>':''}</div>`}
+function capPanel(){const c=cap(),sn=simN();return`<div class="p"><h3>空域容量（真實：遙測＋核准排程）</h3><div class="n" style="font-size:28px">${(c.p*100).toFixed(0)}%</div><div class="bar" style="margin:6px 0"><i style="width:${Math.min(100,c.p*100)}%;background:var(--${c.st[1]})"></i></div><div class="row"><span>狀態</span><span class="${c.st[1]}">${c.st[0]}</span></div><div class="row"><span>使用 / 上限</span><span class="n">${c.u} / ${c.l}</span></div><div class="row"><span>剩餘</span><span class="n">${c.left} 架</span></div><div class="row"><span class="sm">模擬（獨立，不計入）</span><span class="n sm">${sn}</span></div></div>`}
+const trows=()=>S.T.map(d=>`<tr class="c" onclick="S.sel='${d.uid}';go('monitor')"><td class="mono">${esc(d.id)}</td><td>${srcb(d.src)}</td><td class="n">${d.alt} m</td><td class="n">${d.sp} m/s</td><td>${bat(d.bat)}</td><td>${bd(d.status)}${d.bad?' <span class="b wn">STALE</span>':''}</td></tr>`).join('');
+const arows=n=>S.apps.slice(0,n).map(a=>`<tr class="c" onclick="S.cur='${a.id}';go('request')"><td class="mono">${a.id}</td><td>${esc(a.op)}</td><td>${esc(a.drone)}</td><td>${a.from}→${a.to}</td><td class="n">${hh(a.start)}</td><td>${sb(a.status)}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">尚無飛行申請</td></tr>';
+const evs=()=>{const L=[];S.alerts.slice(0,4).forEach(a=>L.push([a.time,'警報 '+(a.drone||'空域')+' '+ATYPE[a.type]]));S.apps.forEach(a=>a.hist.slice(-1).forEach(h=>L.push([h.t,a.id+' '+h.act])));return L.sort((a,b)=>b[0]-a[0]).slice(0,5)};
+const VIEWS={
+overview(){const c=cap(),n=s=>S.apps.filter(r=>r.status===s).length,ap=S.apps.filter(r=>r.status==='APPROVED'),up=ap.filter(r=>r.start>now()).sort((a,b)=>a.start-b.start),sims=simN();
+ return`<div class="kpis">${kp('待審核',n('SUBMITTED'),n('SUBMITTED')?'wn':'')}${kp('審核中',n('REVIEWING'),'bl')}${kp('已核准排程',ap.length,'bl')}${kp('真實即時飛行',airN(),'ok')}${kp('模擬飛行器',sims,'sm')}${kp('空域使用率',(c.p*100).toFixed(0)+'%',c.st[1])}${kp('未處理警報',openAl(),openAl()?'cr':'')}</div>
+ <div class="ov"><div class="map" id="slot"></div><div class="col"><div class="p"><h3>最新異常</h3>${S.alerts.slice(0,3).map(a=>`<div class="row"><span class="sev-${a.sev}">${a.sev}</span><span>${esc(a.drone)||'空域'} ${ATYPE[a.type]}</span></div>`).join('')||'<p class="note">目前無異常事件</p>'}</div>
+ <div class="p"><h3>未來任務排程（已核准，尚未代表起飛）</h3>${up.slice(0,4).map(r=>`<div class="row"><span>${hh(r.start)} ${esc(r.drone)}</span><span>${r.from}→${r.to}</span></div>`).join('')||'<p class="note">無已核准的待起飛任務</p>'}</div>${capPanel()}
+ <div class="p"><h3>最近事件</h3>${evs().map(e=>`<div class="row"><span class="n">${hh(e[0])}</span><span>${esc(e[1])}</span></div>`).join('')||'<p class="note">尚無事件</p>'}</div></div>
+ <div class="p span"><h3>無人機清單（LIVE 與 SIMULATION 分開標示）</h3><div class="tw"><table><tr><th>識別編號</th><th>來源</th><th>高度</th><th>速度</th><th>電量</th><th>狀態</th></tr>${trows()||'<tr><td colspan="6" class="empty">目前尚無接收到無人機遙測資料（遙測尚未串接，也未啟動模擬）。</td></tr>'}</table></div></div>
+ <div class="p span"><h3>近期飛行申請</h3><div class="tw"><table><tr><th>編號</th><th>操作人</th><th>機號</th><th>航線</th><th>起飛</th><th>狀態</th></tr>${arows(6)}</table></div></div></div>`},
+monitor(){const ap=S.apps.filter(a=>a.status==='APPROVED');return`<div class="mon"><div class="map" id="slot"></div><div class="col"><div id="dv">${detail()}${capPanel()}</div><div class="p"><h3>已核准排程（無遙測＝尚未飛行）</h3>${ap.map(a=>`<div class="row"><span>${hh(a.start)} ${esc(a.drone)}</span><span>${a.from}→${a.to}</span></div>`).join('')||'<p class="note">無</p>'}</div><div id="simp">${simPanel()}</div></div></div>`},
+request(){const q=API.getApplicationById(S.cur),k=S.rq.toLowerCase(),L=S.apps.filter(a=>(S.rf==='ALL'||a.status===S.rf)&&(!k||(a.id+a.op+a.drone+a.name).toLowerCase().includes(k)));
+ return`<div class="ov" style="grid-template-columns:1fr 480px"><div class="col"><div class="p"><h3>申請列表（來源：操作人員端；目前為本機 DEMO）</h3><div class="g4" style="grid-template-columns:200px 1fr;margin-bottom:8px"><select onchange="S.rf=this.value;go('request')"><option value="ALL">全部狀態</option>${Object.keys(AST).map(s=>`<option value="${s}" ${S.rf===s?'selected':''}>${AST[s][0]}</option>`).join('')}</select><input placeholder="搜尋編號/操作人/機號/任務（按 Enter）" value="${esc(S.rq)}" onchange="S.rq=this.value;go('request')"></div><div class="tw"><table><tr><th>申請編號</th><th>操作人/帳號</th><th>機號</th><th>任務</th><th>起降</th><th>時段</th><th>高度</th><th>狀態</th></tr>${L.map(a=>`<tr class="c ${a.id===S.cur?'sel':''}" onclick="S.cur='${a.id}';go('request')"><td class="mono">${a.id}${a.demo?' <span class="b sm">DEMO</span>':''}${a.via?' <span class="b bl">飛手端</span>':''}</td><td>${esc(a.op)}<br><span class="note">${esc(a.acct)}</span></td><td class="mono">${esc(a.drone)}</td><td>${esc(a.name)}</td><td>${a.from}→${a.to}</td><td class="n">${hh(a.start)}–${hh(a.end)}</td><td class="n">${a.alt}m</td><td>${sb(a.status)}</td></tr>`).join('')||'<tr><td colspan="8" class="empty">沒有符合的申請。後端尚未建立，可於下方匯入 JSON 測試。</td></tr>'}</table></div></div>
+ <div class="p"><h3>接收申請（暫以 JSON 匯入；每筆皆驗證起降點、時間與高度）</h3><textarea id="imp" rows="4" placeholder='[{"op":"北辰測繪","acct":"op001","drone":"UAS-011","name":"航測","pu":"測繪","from":"P0","to":"P3","start":"2026-12-10T09:00","alt":100}]'></textarea><button class="btn pri" style="margin-top:6px" onclick="impJ()">匯入申請</button> <button class="btn" onclick="demoApps()">載入 3 筆 DEMO 測試資料</button></div></div>
+ <div class="col">${q?reqDetail(q):'<div class="p"><h3>申請詳細資料</h3><p class="note">點擊左側申請以檢視、檢查並審核。</p></div>'}</div></div>`},
+airspace(){const s=S.set,c=cap(),n0=Math.floor(now()/HR)*HR,bars=[];for(let i=0;i<12;i++){const h=n0+i*HR,u=occ(Math.max(h,now()),h+HR),l=limitAt(h);bars.push({h,u,l,p:u/l})}const good=bars.filter(b=>b.p<.6).map(b=>hh(b.h));
+ return`<div style="display:grid;grid-template-columns:340px 1fr;gap:8px"><div class="p"><h3>容量設定（同時段、同空域；不限制登記無人機總數）</h3><label>最大同時飛行數（日間 06–18）</label><input id="s_max" type="number" min="1" value="${s.max}"><label>夜間最大同時飛行數</label><input id="s_ni" type="number" min="1" value="${s.night}"><label>警戒比例 (%)</label><input id="s_wn" type="number" value="${s.warn}"><label>最大高度 (m)</label><input id="s_hi" type="number" value="${s.maxAlt}"><label>最低高度 (m)</label><input id="s_lo" type="number" value="${s.minAlt}"><button class="btn pri" style="margin-top:10px;width:100%" onclick="saveSet()">套用設定</button><button class="btn" style="margin-top:6px;width:100%" onclick="resetAll()">清除本機 DEMO 資料（需確認）</button></div>
+ <div class="col"><div class="g4" style="margin-bottom:8px">${kp('使用率',(c.p*100).toFixed(0)+'%',c.st[1])}${kp('狀態',c.st[0],c.st[1])}${kp('剩餘',c.left)}${kp('使用/上限',c.u+'/'+c.l)}</div><div class="p"><h3>未來 12 小時（已核准排程＋實際遙測；模擬不計入）</h3><div class="tl">${bars.map(b=>`<div title="${b.u}/${b.l}"><i style="height:${Math.min(100,b.p*100)}%;min-height:2px;background:${b.p>=1?'#FF6877':b.p*100>=s.warn?'#F5BD55':'#4BD49B'}"></i>${new Date(b.h).getHours()}時<br>${b.u}/${b.l}</div>`).join('')}</div><p style="margin-top:8px">負載低於 60% 的整點：<span class="ok">${good.slice(0,8).join('、')||'無'}</span></p></div>
+ <div class="p"><h3>起降點與限制區（固定示意座標，唯讀）</h3><table><tr><th>編號</th><th>名稱</th><th>局部座標 x,z (m)</th><th>備註</th></tr>${Object.entries(PADS).map(([k,p])=>`<tr><td class="mono">${k}</td><td>${p.n}</td><td class="n">${p.x}, ${p.z}</td><td>起降點</td></tr>`).join('')}${ZONES.map(z=>`<tr><td class="mono cr">${z.id}</td><td>${z.n}</td><td class="n">${z.x}, ${z.z}</td><td>半徑 ${z.r}m，高度 0–150m</td></tr>`).join('')}</table><p class="note" style="margin-top:6px">高度限制 ${s.minAlt}–${s.maxAlt}m（上方設定）。分區別容量與編輯起降點／限制區尚未實作。</p></div></div></div>`},
+alert(){const f=S.af,L=S.alerts.filter(a=>f==='all'||a.status!=='RESOLVED');
+ return`<div class="p"><h3>異常事件中心 · 未處理 ${openAl()}（ACKNOWLEDGED 仍計入）</h3><div style="margin-bottom:8px"><button class="btn ${f==='open'?'pri':''}" onclick="S.af='open';go('alert')">未結案</button> <button class="btn ${f==='all'?'pri':''}" onclick="S.af='all';go('alert')">全部</button></div><div class="tw"><table><tr><th>警報 ID</th><th>來源</th><th>時間</th><th>相關飛行器</th><th>類型</th><th>嚴重度</th><th>狀態</th><th>持續/恢復</th><th>最後已知位置</th><th>處理人員</th><th>處理紀錄</th><th>操作</th></tr>${L.map(a=>`<tr><td class="mono">${a.id}</td><td>${a.src==='SIMULATION'?'<span class="b sm">SIM</span>':a.src==='LIVE'?'<span class="b ok">LIVE</span>':'系統'}</td><td class="n">${hh(a.time)}</td><td>${esc(a.drone)||'空域'}</td><td>${ATYPE[a.type]}</td><td class="sev-${a.sev}">${a.sev}</td><td>${a.status}</td><td>${adur(a)}</td><td class="n note">${esc(a.last)}</td><td>${esc(a.who)}</td><td class="note">${a.log.map(esc).join('<br>')||'—'}</td><td>${a.status==='OPEN'?`<button class="a" onclick="alAct('${a.id}','ACKNOWLEDGED')">ACK</button>`:''}${a.status!=='RESOLVED'?`<button class="a" onclick="alAct('${a.id}','RESOLVED')">RESOLVED</button>`:''}</td></tr>`).join('')||'<tr><td colspan="12" class="empty">無事件</td></tr>'}</table></div><p class="note" style="margin-top:6px">條件消失後再次發生，會建立新的事件編號，不覆蓋舊紀錄。</p></div>`},
+record(){return`<div class="p"><h3>飛行紀錄（遙測確認／人工結案／模擬完成分開標示）</h3><div class="g4" style="margin-bottom:8px"><div><label>起始日期</label><input type="date" id="r_f" oninput="rec()"></div><div><label>結束日期</label><input type="date" id="r_t" oninput="rec()"></div><div><label>識別編號</label><input id="r_i" oninput="rec()"></div><div><label>資料來源</label><select id="r_y" onchange="rec()"><option value="">全部</option><option>LIVE</option><option>MANUAL</option><option>SIMULATION</option></select></div></div><button class="btn pri" onclick="csv()">匯出 CSV</button><div class="tw" style="margin-top:8px" id="rt"></div></div>`}};
+function svgPrev(q){const X=x=>x*.1+100,Y=z=>100-z*.1,oth=S.apps.filter(o=>o.id!==q.id&&o.status==='APPROVED');
+ return`<svg viewBox="0 0 200 200" style="width:100%;max-width:300px;background:#060D18;border:1px solid var(--ln)">${ZONES.map(z=>`<circle cx="${X(z.x)}" cy="${Y(z.z)}" r="${z.r*.1}" fill="rgba(255,104,119,.18)" stroke="#FF6877"/><text x="${X(z.x)}" y="${Y(z.z)}" fill="#FF6877" font-size="6" text-anchor="middle">${z.id}</text>`).join('')}${oth.map(o=>`<line x1="${X(PADS[o.from].x)}" y1="${Y(PADS[o.from].z)}" x2="${X(PADS[o.to].x)}" y2="${Y(PADS[o.to].z)}" stroke="#F5BD55" stroke-dasharray="3" opacity=".7"/>`).join('')}<line x1="${X(PADS[q.from].x)}" y1="${Y(PADS[q.from].z)}" x2="${X(PADS[q.to].x)}" y2="${Y(PADS[q.to].z)}" stroke="#49B8FF" stroke-width="2"/>${Object.entries(PADS).map(([k,p])=>`<circle cx="${X(p.x)}" cy="${Y(p.z)}" r="2.5" fill="#8FA5BD"/><text x="${X(p.x)+4}" y="${Y(p.z)-3}" fill="#8FA5BD" font-size="6">${k}</text>`).join('')}</svg><p class="note">藍：本申請航線；黃虛線：其他已核准排程；紅：限制區（俯視預覽）</p>`}
+function reqDetail(q){const open=OPEN_ST.includes(q.status)||q.status==='NEEDS_REVISION',R=open?check(q):[],sl=R.some(r=>r[0].startsWith('空域容量')&&!r[1])?slots(q):null,ok=OPEN_ST.includes(q.status);
+ return`<div class="p"><h3>${q.id} · 第 ${q.ver} 版 ${sb(q.status)} ${q.demo?'<span class="b sm">DEMO 測試資料</span>':''}</h3>
+ <div class="row"><span>操作人</span><span>${esc(q.op)}（${esc(q.acct)}）</span></div><div class="row"><span>飛行器</span><span class="mono">${esc(q.drone)}</span></div><div class="row"><span>任務</span><span>${esc(q.name)}（${esc(q.pu)}）</span></div><div class="row"><span>起飛點 → 降落點</span><span>${q.from} ${PADS[q.from].n} → ${q.to} ${PADS[q.to].n}</span></div><div class="row"><span>預定時間</span><span class="n">${dd(q.start)} ${hh(q.start)}–${hh(q.end)}</span></div><div class="row"><span>高度</span><span class="n">${q.alt} m</span></div><div class="row"><span>申請時間</span><span class="n">${dd(q.submitted)} ${hh(q.submitted)}</span></div>${q.note?`<div class="row"><span>塔台意見</span><span>${esc(q.note)}</span></div>`:''}<div style="margin-top:8px">${svgPrev(q)}</div></div>
+ ${R.length?`<div class="p"><h3>衝突與容量檢查（核准時會重新執行）</h3>${R.map(r=>`<div class="row"><span class="${r[1]===null?'bl':r[1]?'ok':'cr'}">${r[1]===null?'資訊':r[1]?'通過':'未通過'} · ${r[0]}</span><span>${r[2]}</span></div>`).join('')}${sl?`<p style="margin-top:6px" class="wn">容量不足。可用起飛時段：${sl.join('、')||'無足夠排程資料'}</p>`:''}<p class="note" style="margin-top:6px">專題原型的簡化風險提示（直線航線、固定緩衝），非正式航空安全驗證。</p></div>`:''}
+ <div class="p"><h3>塔台審核</h3>${ok?`<button class="a" onclick="act('${q.id}','rev')">開始審核</button><button class="a" onclick="act('${q.id}','ok')">核准</button><button class="a" onclick="act('${q.id}','no')">退件</button><button class="a" onclick="act('${q.id}','fix')">要求補件</button><button class="a" onclick="act('${q.id}','time')">修改時段</button><button class="a" onclick="act('${q.id}','route')">修改航線</button><button class="a" onclick="act('${q.id}','wait')">候補</button>`:''}${q.status==='NEEDS_REVISION'?`<button class="a" onclick="demoResub('${q.id}')">DEMO：模擬操作人修改並重送</button>`:''}${['APPROVED','NEEDS_REVISION'].includes(q.status)||ok?`<button class="a" onclick="act('${q.id}','cancel')">取消</button>`:''}${q.status==='APPROVED'?`<button class="a" onclick="complete('${q.id}')">人工標記完成（MANUAL）</button>`:''}
+ <h3 style="margin-top:10px">審核歷史</h3>${q.hist.slice().reverse().map(h=>`<div class="row"><span class="n">${dd(h.t)} ${hh(h.t)} ${esc(h.who)}</span><span>${esc(h.act)}${h.note?'：'+esc(h.note):''}</span></div>`).join('')||'<p class="note">無</p>'}</div>`}
+function simPanel(){const pads=Object.entries(PADS).map(([k,p])=>`<option value="${k}">${k} ${p.n}</option>`).join('');
+ return`<div class="p" style="border-color:var(--sm)"><h3 class="sm">模擬模式 SIMULATION（不混入真實遙測與容量）</h3>${S.simOn?`<button class="btn" onclick="simTog(0)">停止模擬（清除模擬無人機）</button>
+ <label>無人機編號</label><input id="m_id" value="SIM-${S.simD.length+1}"><label>位置（場站）</label><select id="m_pad">${pads}</select><label>目的場站</label><select id="m_to">${pads}</select><div class="g4" style="grid-template-columns:1fr 1fr 1fr"><div><label>高度m</label><input id="m_al" type="number" value="80"></div><div><label>速度m/s</label><input id="m_sp" type="number" value="10"></div><div><label>電量%</label><input id="m_bt" type="number" value="80"></div></div><button class="btn pri" style="margin-top:6px" onclick="simAdd()">新增模擬無人機</button>
+ <p class="note" style="margin-top:8px">對選取的模擬機：</p>${[['takeoff','起飛'],['land','降落'],['weak','通訊弱'],['lost','通訊中斷'],['ok','通訊恢復']].map(c=>`<button class="a" onclick="simCmd('${c[0]}')">${c[1]}</button>`).join('')}`:`<button class="btn pri" onclick="simTog(1)">啟動模擬模式</button><p class="note" style="margin-top:6px">未啟動時，無資料即顯示空白，不自動以模擬填補。</p>`}</div>`}
+const LIVEV={overview:1,alert:1};
+function go(v){S.view=v;$$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));$('#view').innerHTML=VIEWS[v]();const sl=$('#slot');if(sl)sl.append(MAP);if(v==='record')rec()}
+function refresh(){if(S.view==='monitor'){const d=$('#dv');if(d)d.innerHTML=detail()+capPanel();return}if(!LIVEV[S.view])return;const v=$('#view'),y=v.scrollTop;document.body.append(MAP);v.innerHTML=VIEWS[S.view]();const n=$('#slot');if(n)n.append(MAP);v.scrollTop=y}
+
+/* ===== 07 操作 ===== */
+function impJ(){let a;try{a=JSON.parse($('#imp').value)}catch(e){return toast('JSON 格式錯誤')}if(!Array.isArray(a))a=[a];const[n,b]=API.importApplications(a);toast('已接收 '+n+' 筆；拒絕 '+b+' 筆（需 drone、起降點 P0–P5 且不同、合法 start 時間）');go('request')}
+function demoApps(){const t=Math.ceil(now()/9e5)*9e5+9e5,D=(op,dr,f,to,m,al,pu)=>({op,acct:'demo',drone:dr,name:'DEMO '+pu,pu,from:f,to,start:t+m*6e4,alt:al,demo:1});API.importApplications([D('DEMO 北辰測繪','UAS-D1','P0','P3',0,100,'測繪'),D('DEMO 中台物流','UAS-D2','P1','P2',10,70,'物流'),D('DEMO 城南安全','UAS-D3','P4','P0',20,60,'安全巡邏')]);toast('已載入 DEMO 測試資料（非真實申請）');go('request')}
+function act(id,a){const q=API.getApplicationById(id);if(!q)return;
+ if(a==='rev'){API.updateApplicationStatus(id,'REVIEWING','','開始審核')}
+ else if(a==='ok'){if(!OPEN_ST.includes(q.status))return toast('此狀態不可核准');const R=check(q),bad=R.filter(r=>r[1]===false);if(bad.length){toast('無法核准：'+bad.map(b=>b[0]).join('、')+' 未通過');return go('request')}API.updateApplicationStatus(id,'APPROVED','','核准（已重新檢查資料、容量與衝突）');toast(id+' 已核准並建立排程（尚未起飛）')}
+ else if(a==='time'){const v=prompt('新的起飛時間（例 2026-12-10T09:30，本地時間）：');if(v===null)return;const s=pt(v);if(s==null)return toast('時間格式不合法');const d=q.end-q.start;q.start=s;q.end=s+d;q.ver++;API.updateApplicationStatus(id,q.status,q.note,'修改時段 → '+dd(s)+' '+hh(s))}
+ else if(a==='route'){const v=prompt('新的航線（起點-終點，例 P0-P3）：',q.from+'-'+q.to);if(v===null)return;const[f,t]=v.trim().toUpperCase().split('-');if(!PADS[f]||!PADS[t]||f===t)return toast('航線不合法');const d=q.end-q.start;q.from=f;q.to=t;q.end=q.start+Math.max(d,durOf(f,t));q.ver++;API.updateApplicationStatus(id,q.status,q.note,'修改航線 → '+f+'→'+t)}
+ else{const m={no:['REJECTED','退件'],fix:['NEEDS_REVISION','要求補件'],wait:['WAITLISTED','列入候補'],cancel:['CANCELLED','取消']}[a],r=prompt(m[1]+'原因'+(a==='fix'?'（必填）':'')+'：');if(r===null)return;if(a==='fix'&&!r.trim())return toast('必須填寫原因');API.updateApplicationStatus(id,m[0],r,m[1]);toast(id+' '+m[1])}
+ go('request')}
+function demoResub(id){const q=API.getApplicationById(id),m=prompt('DEMO：模擬操作人將起飛時間改為「現在起幾分鐘後」：','30');if(m===null||!(+m>=0))return;const d=q.end-q.start;q.start=now()+m*6e4;q.end=q.start+d;q.ver++;q.note='';API.updateApplicationStatus(id,'SUBMITTED','','第 '+q.ver+' 版重送（DEMO），舊審核結果作廢');toast('已重送，需重新審核');go('request')}
+function complete(id){const q=API.getApplicationById(id);if(!confirm('確認人工標記完成？此紀錄將標示為 MANUAL，並非遙測驗證。'))return;API.updateApplicationStatus(id,'COMPLETED','人工標記完成（非遙測驗證）','完成（MANUAL）');S.recs.unshift({id:'FLT-'+String(++S.rid).padStart(3,'0'),app:id,date:dd(q.start),drone:q.drone,type:q.pu,start:hh(q.start),end:hh(q.end),route:q.from+'→'+q.to,alt:q.alt,res:'完成',src:'MANUAL'});saveS();toast('已建立飛行紀錄（MANUAL）');go('request')}
+function simTog(on){S.simOn=on;if(!on)S.simD=[];$('#mode').textContent=on?'SIMULATION 模擬模式啟動':'真實資料模式（尚無遙測串接）';$('#mode').className='pill'+(on?' sim':'');if(!on&&S.sel&&S.sel.startsWith('SIMULATION:'))S.sel=null;derive();evalAlerts();saveS();if(S.view)go('monitor')}
+function simAdd(){const id=$('#m_id').value.trim();if(!id||S.simD.some(d=>d.id===id))return toast('編號空白或重複');SIMP.add({id,pad:$('#m_pad').value,dest:$('#m_to').value,alt:+$('#m_al').value||80,sp:+$('#m_sp').value||10,bat:Math.max(0,Math.min(100,+$('#m_bt').value||80))});S.sel='SIMULATION:'+id;toast('已新增模擬機 '+id);derive();$('#simp').innerHTML=simPanel();refresh()}
+function simCmd(c){const id=S.sel&&S.sel.startsWith('SIMULATION:')?S.sel.slice(11):null;if(!id||!S.simD.some(d=>d.id===id))return toast('請先選取一架模擬無人機');SIMP.cmd(id,c);toast(id+'：'+c);derive();refresh()}
+function saveSet(){const v=i=>+$(i).value,n={max:v('#s_max'),night:v('#s_ni'),warn:v('#s_wn'),maxAlt:v('#s_hi'),minAlt:v('#s_lo')};if(Object.values(n).some(x=>!(x>0))||n.minAlt>=n.maxAlt||n.warn>100)return toast('設定值不合法');Object.assign(S.set,n);saveS();toast('設定已套用');go('airspace')}
+function resetAll(){if(!confirm('清除本機 DEMO 申請、異常與飛行紀錄？此操作無法復原。'))return;try{localStorage.removeItem(KEY);localStorage.removeItem(OLDKEY)}catch(e){}S.apps=[];S.alerts=[];S.recs=[];S.seen={};saveS();go('airspace')}
+function alAct(id,st){const a=S.alerts.find(x=>x.id===id);if(!a)return;a.status=st;a.who='TWR-OP-01 王塔台員';a.log.push(hh(now())+(st==='ACKNOWLEDGED'?' 確認接手':' 處理結案'));saveS();go('alert')}
+const recF=()=>S.recs.filter(r=>(!$('#r_f').value||r.date>=$('#r_f').value)&&(!$('#r_t').value||r.date<=$('#r_t').value)&&r.drone.toLowerCase().includes($('#r_i').value.trim().toLowerCase())&&(!$('#r_y').value||r.src===$('#r_y').value));
+const BAS=r=>BASIS[r.src==='LIVE'?'LIVE':r.src];
+function rec(){const L=recF();$('#rt').innerHTML=`<table><tr><th>任務/紀錄</th><th>飛行器</th><th>日期</th><th>起飛點→降落點</th><th>時間</th><th>高度</th><th>狀態</th><th>資料來源</th><th>完成依據</th></tr>${L.map(r=>`<tr><td class="mono">${esc(r.app||r.id)}<br><span class="note">${esc(r.id)}</span></td><td>${esc(r.drone)}</td><td>${r.date}</td><td>${esc(r.route)}</td><td class="n">${r.start}–${r.end}</td><td>${r.alt}</td><td class="ok">${esc(r.res)}</td><td>${srcb(r.src)}</td><td>${BAS(r)}</td></tr>`).join('')||'<tr><td colspan="9" class="empty">尚無飛行紀錄</td></tr>'}</table>`}
+function csv(){const L=recF();if(!L.length)return toast('沒有可匯出的資料');const H=['id','task_id','date','drone','type','start','end','route','alt_m','result','source','completion_basis'],c=v=>{let s=String(v==null?'':v);if(/^[=+\-@]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'},t=[H.join(','),...L.map(r=>[r.id,r.app,r.date,r.drone,r.type,r.start,r.end,r.route,r.alt,r.res,r.src,BAS(r)].map(c).join(','))].join('\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+t],{type:'text/csv'}));a.download='flight_records_'+dd(now())+'.csv';document.body.append(a);a.click();a.remove();toast('已匯出 '+L.length+' 筆')}
+
+/* ===== 08 啟動 ===== */
+loadS();bridgeIn();derive();evalAlerts();init3d();addEventListener('beforeunload',saveS);simTog(0);go('overview');frame();
+BR.on(bridgeSync);setInterval(bridgeSync,3000);setInterval(()=>{if(document.hidden)return;derive();evalAlerts();saveS();$('#clk').textContent=new Date().toLocaleString('zh-TW',{hour12:false});const b=$('#bell');b.textContent='通知 '+openAl();b.classList.toggle('hot',openAl()>0);refresh()},1500);
+</script></body></html>
