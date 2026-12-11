@@ -51,7 +51,7 @@ a{color:var(--bl)}
 .p textarea{resize:vertical}
 </style></head><body>
 <nav id="nav"><div class="logo">UAS CONTROL CENTER<small>無人機空域交通管理塔台</small></div></nav>
-<main><header><h1>UAS CONTROL CENTER 塔台端</h1><span id="mode" class="pill"></span><span class="pill demo">LOCAL DEMO MODE / BACKEND NOT CONNECTED</span><span class="pill bl" title="與飛手端透過同源 localStorage 連線，僅同一瀏覽器有效">飛手端橋接：同源本機（非雲端・不跨裝置同步）</span><span class="pill" id="adjp"></span><span class="pill est" title="航路、抵達時間與排程位置皆依飛行計畫推算，非遙測">ESTIMATED 航路／位置為計畫推算</span><span class="sp"></span><span id="clk" class="mono"></span><button id="bell" onclick="go('alert')">通知 0</button><span class="pill">TWR-OP-01 王塔台員</span></header><div id="view"></div></main>
+<main><header><h1>UAS CONTROL CENTER 塔台端</h1><span id="mode" class="pill"></span><span class="pill demo">LOCAL DEMO MODE / BACKEND NOT CONNECTED</span><span class="pill bl" title="與飛手端透過同源 localStorage 連線，僅同一瀏覽器有效">飛手端橋接：同源本機（非雲端・不跨裝置同步）</span><span class="pill" id="adjp"></span><span class="pill est" title="航路、抵達時間與排程位置皆依飛行計畫推算，非遙測">ESTIMATED 航路／位置為計畫推算</span><span class="pill" id="at32pill" style="cursor:pointer">AT32：未連接</span><button class="btn" id="at32btn">連接 AT32</button><span class="sp"></span><span id="clk" class="mono"></span><button id="bell" onclick="go('alert')">通知 0</button><span class="pill">TWR-OP-01 王塔台員</span></header><div id="view"></div></main>
 <div id="toast"></div><div id="mdl" onclick="if(event.target===this)closeModal()"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -789,4 +789,4 @@ window.UAS_TEST={runTests,optimize,confPairs,planOf};
 /* ===== 08 啟動 ===== */
 loadS();bridgeIn();bridgeAir();derive();evalAlerts();init3d();addEventListener('beforeunload',saveS);simTog(0);go('overview');frame();
 BR.on(bridgeSync);setInterval(bridgeSync,3000);setInterval(()=>{if(document.hidden)return;derive();evalAlerts();saveS();$('#clk').textContent=new Date().toLocaleString('zh-TW',{hour12:false});hdrAdj();const b=$('#bell');b.textContent='通知 '+openAl();b.classList.toggle('hot',openAl()>0);refresh()},1500);
-</script></body></html>
+</script><script src="at32.js"></script></body></html>
