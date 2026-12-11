@@ -39,10 +39,20 @@ input,select,textarea{background:#0b1523;border:1px solid var(--ln);color:var(--
 #toast{position:fixed;bottom:16px;right:16px;display:flex;flex-direction:column;gap:6px;z-index:9}#toast div{background:var(--p2);border:1px solid var(--bl);padding:8px 12px;max-width:340px}
 .sev-CRITICAL{color:var(--cr)}.sev-WARNING{color:var(--wn)}.sev-INFO{color:var(--bl)}.note{color:var(--mu);font-size:11px}.empty{color:var(--mu);padding:10px 0}
 @media(max-width:860px){body{flex-direction:column-reverse}nav{width:100%;flex-direction:row;overflow-x:auto}.logo,nav small{display:none}nav button{white-space:nowrap;padding:8px 10px}.ov,.mon{grid-template-columns:1fr}.g4{grid-template-columns:1fr 1fr}#clk{display:none}}
+
+nav{overflow-y:auto}
+.b.est,.pill.est{color:#49B8FF;border-color:#49B8FF}
+.rmap{height:46vh!important;min-height:320px}
+#mdl{display:none;position:fixed;inset:0;background:rgba(3,8,16,.72);z-index:20;align-items:center;justify-content:center}
+.mbox{background:var(--p1);border:1px solid var(--bl);padding:14px;max-width:780px;width:94vw;max-height:92vh;overflow:auto}
+.mbox h3{font-size:13px;color:var(--tx);margin-bottom:8px}
+.recc{background:rgba(75,212,155,.08)}
+a{color:var(--bl)}
+.p textarea{resize:vertical}
 </style></head><body>
 <nav id="nav"><div class="logo">UAS CONTROL CENTER<small>無人機空域交通管理塔台</small></div></nav>
-<main><header><h1>UAS CONTROL CENTER 塔台端</h1><span id="mode" class="pill"></span><span class="pill demo">LOCAL DEMO MODE / BACKEND NOT CONNECTED</span><span class="pill bl" title="與飛手端透過同源 localStorage 連線，僅同一瀏覽器有效">飛手端橋接：同源本機（非雲端）</span><span class="sp"></span><span id="clk" class="mono"></span><button id="bell" onclick="go('alert')">通知 0</button><span class="pill">TWR-OP-01 王塔台員</span></header><div id="view"></div></main>
-<div id="toast"></div>
+<main><header><h1>UAS CONTROL CENTER 塔台端</h1><span id="mode" class="pill"></span><span class="pill demo">LOCAL DEMO MODE / BACKEND NOT CONNECTED</span><span class="pill bl" title="與飛手端透過同源 localStorage 連線，僅同一瀏覽器有效">飛手端橋接：同源本機（非雲端・不跨裝置同步）</span><span class="pill" id="adjp"></span><span class="pill est" title="航路、抵達時間與排程位置皆依飛行計畫推算，非遙測">ESTIMATED 航路／位置為計畫推算</span><span class="sp"></span><span id="clk" class="mono"></span><button id="bell" onclick="go('alert')">通知 0</button><span class="pill">TWR-OP-01 王塔台員</span></header><div id="view"></div></main>
+<div id="toast"></div><div id="mdl" onclick="if(event.target===this)closeModal()"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 'use strict';
@@ -56,7 +66,7 @@ const hh=t=>new Date(t).toLocaleTimeString('zh-TW',{hour12:false,hour:'2-digit',
 const dd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const PADS={P0:{n:'塔台基地',x:0,z:0},P1:{n:'西南場站',x:-700,z:-600},P2:{n:'東南場站',x:650,z:-500},P3:{n:'東北場站',x:700,z:600},P4:{n:'西北場站',x:-600,z:550},P5:{n:'北部補給點',x:0,z:800}};
-const ZONES=[{id:'RA-01',n:'學校/醫院禁航區',x:250,z:150,r:180},{id:'RA-02',n:'電廠限制區',x:-350,z:-100,r:140}];
+const ZONES=[{id:'RA-01',n:'學校/醫院禁航區',x:250,z:150,r:180,k:'禁航區'},{id:'RA-02',n:'電廠限制區',x:-350,z:-100,r:140,k:'限制區'}];
 const ST={normal:['正常','ok','#4BD49B'],warning:['警戒','wn','#F5BD55'],critical:['異常','cr','#FF6877'],ground:['地面待命','bl','#49B8FF']};
 const ATYPE={LOW_BATTERY:'低電量',LINK_WEAK:'通訊品質下降',LINK_LOST:'連線異常（通訊中斷）',RESTRICTED:'進入限制區',ROUTE_DEV:'航線偏離',ALT:'高度異常',CAP:'空域容量超限',TLM_STALE:'遙測資料過期',SRC:'資料來源異常'};
 const AST={SUBMITTED:['已送出','wn'],REVIEWING:['審核中','bl'],NEEDS_REVISION:['待補件/修改','bl'],APPROVED:['已核准(排程)','ok'],REJECTED:['已拒絕','cr'],WAITLISTED:['候補','wn'],CANCELLED:['已取消',''],COMPLETED:['已完成','ok']};
@@ -72,15 +82,16 @@ let toastErr=0;function toast(m){const e=document.createElement('div');e.textCon
 const durOf=(f,t)=>(Math.ceil(Math.hypot(PADS[f].x-PADS[t].x,PADS[f].z-PADS[t].z)/10/60)+2)*6e4;
 
 /* ===== 02 STORE（含版本與正規化） ===== */
-const DV=4,KEY='uas_tower_v4',OLDKEY='uas_tower_v3';
+const DV=5,KEY='uas_tower_v5',OLDKEY='uas_tower_v4',OLDKEY2='uas_tower_v3';
 const S={view:'overview',sel:null,cur:null,T:[],alerts:[],aid:0,apps:[],rid:0,recs:[],seen:{},simOn:0,simD:[],live:[],last:performance.now(),rf:'ALL',rq:'',af:'open',set:{max:14,warn:70,maxAlt:150,minAlt:30,night:8}};
 function normApp(o){if(!o||typeof o!=='object')return null;const f=o.from,t=o.to,st=pt(o.start);if(!PADS[f]||!PADS[t]||f===t||!o.drone||st==null)return null;let en=pt(o.end);if(!(en>st))en=st+durOf(f,t);const al=+o.alt;
  const status=AST[o.status]?o.status:OLD_ST[o.status]||'SUBMITTED';
- return{id:String(o.id||''),op:o.op||'未具名',acct:o.acct||'—',drone:String(o.drone),name:o.name||'未命名任務',pu:o.pu||'—',from:f,to:t,start:st,end:en,alt:Number.isFinite(al)&&al>=0&&al<=500?al:80,submitted:pt(o.submitted)||now(),status,note:o.note||'',ver:+o.ver||1,demo:!!o.demo,via:o.via||'',bt:+o.bt||0,hist:Array.isArray(o.hist)?o.hist:[]}}
+ return upg({id:String(o.id||''),op:o.op||'未具名',acct:o.acct||'—',drone:String(o.drone),name:o.name||'未命名任務',pu:o.pu||'—',from:f,to:t,start:st,end:en,alt:Number.isFinite(al)&&al>=0&&al<=500?al:80,submitted:pt(o.submitted)||now(),status,note:o.note||'',ver:+o.ver||1,demo:!!o.demo,via:o.via||'',bt:+o.bt||0,hist:Array.isArray(o.hist)?o.hist:[]},o)}
 function nid(){let i;do{i='APP-'+String(++S.rid).padStart(3,'0')}while(S.apps.some(a=>a.id===i));return i}
-function saveS(){try{localStorage.setItem(KEY,JSON.stringify({v:DV,apps:S.apps,rid:S.rid,alerts:S.alerts,aid:S.aid,recs:S.recs,set:S.set}))}catch(e){if(!toastErr){toastErr=1;toast('無法寫入 localStorage，資料不會保留')}}}
-function loadS(){let j=null;try{j=JSON.parse(localStorage.getItem(KEY)||localStorage.getItem(OLDKEY)||'null')}catch(e){toast('本機資料損毀，已以空資料啟動（原資料未被刪除）')}
- if(!j||typeof j!=='object')return;
+function saveS(){if(S.noSave)return;try{localStorage.setItem(KEY,JSON.stringify(serializeState()))}catch(e){if(!toastErr){toastErr=1;toast('無法寫入 localStorage，資料不會保留')}}}
+function loadS(){let j=null;try{j=JSON.parse(localStorage.getItem(KEY)||localStorage.getItem(OLDKEY)||localStorage.getItem(OLDKEY2)||'null')}catch(e){toast('本機資料損毀，已以空資料啟動（原資料未被刪除）')}
+ hydrate(j)}
+function hydrate(j){if(!j||typeof j!=='object')return;loadCfg(j);S.clog=Array.isArray(j.clog)?j.clog.slice(-100):[];
  S.rid=+j.rid||0;S.aid=+j.aid||0;Object.assign(S.set,j.set||{});const ids=new Set();
  S.apps=(Array.isArray(j.apps)?j.apps:[]).map(normApp).filter(Boolean).filter(a=>!a.demo).map(a=>{if(!a.id||ids.has(a.id)){a.id=nid()}ids.add(a.id);return a});
  S.alerts=(Array.isArray(j.alerts)?j.alerts:[]).filter(a=>a&&a.id&&a.src!=='SIMULATION'&&!a.sim).map(a=>({id:a.id,key:a.key||a.id,time:pt(a.time)||now(),src:a.src||(a.sim?'SIMULATION':'LIVE'),drone:a.drone||'',type:ATYPE[a.type]?a.type:'SRC',sev:a.sev||'WARNING',status:a.status==='ACK'?'ACKNOWLEDGED':['OPEN','ACKNOWLEDGED','RESOLVED'].includes(a.status)?a.status:'OPEN',who:a.who||'—',log:Array.isArray(a.log)?a.log:[],rec:a.rec||(a.src==='SCHEDULE'||a.sim?now():0),last:a.last||'—'}));
@@ -95,15 +106,15 @@ const BR={K:'uas_bridge_v1',ch:typeof BroadcastChannel!=='undefined'?new Broadca
  write(b){try{localStorage.setItem(this.K,JSON.stringify(b));if(this.ch)this.ch.postMessage(1);return true}catch(e){return false}},
  on(fn){if(this.ch)this.ch.onmessage=()=>fn();addEventListener('storage',e=>{if(e.key===this.K)fn()})}};
 /* 飛手端橋接（同源 localStorage + BroadcastChannel；僅同一瀏覽器，非雲端）。飛手端寫 req，塔台端寫 resp */
-function bridgeIn(){const b=BR.read();let n=0;for(const[id,e]of Object.entries(b.m)){const r=e&&e.req;if(!r||!r.pilot)continue;let a=S.apps.find(x=>x.id===id);const wn=r.wps&&r.wps.length?'；含 '+r.wps.length+' 個航點，塔台檢查僅以起降直線計':'';
- if(!a){if(r.status!=='SUBMITTED')continue;a=normApp({id,op:r.pilot.name,acct:r.pilot.id,drone:r.drone&&r.drone.serial,name:r.name,pu:r.purpose,from:r.from,to:r.to,start:r.start,end:r.end,alt:r.alt,status:'SUBMITTED',ver:r.ver,submitted:r.t,via:'PILOT',bt:r.t,hist:[{t:now(),who:r.pilot.name,act:'SUBMIT',note:'來自飛手端（同源本機橋接）'+wn}]});
+function bridgeIn(){const b=BR.read();let n=0;for(const[id,e]of Object.entries(b.m)){const r=e&&e.req;if(!r||!r.pilot)continue;let a=S.apps.find(x=>x.id===id);const wn=r.wps&&r.wps.length?'；含 '+r.wps.length+' 個航點（若為 lat/lon 或 x/z 格式則納入四維檢查）':'';
+ if(!a){if(r.status!=='SUBMITTED')continue;a=normApp({id,op:r.pilot.name,acct:r.pilot.id,drone:r.drone&&r.drone.serial,name:r.name,pu:r.purpose,from:r.from,to:r.to,start:r.start,end:r.end,alt:r.alt,wps:r.wps,status:'SUBMITTED',ver:r.ver,submitted:r.t,via:'PILOT',bt:r.t,hist:[{t:now(),who:r.pilot.name,act:'SUBMIT',note:'來自飛手端（同源本機橋接）'+wn}]});
   if(!a){e.resp={status:'REJECTED',note:'塔台端驗證失敗：資料格式不合法',t:now(),by:'TWR-OP-01'};BR.write(b);continue}
   if(e.resp&&AST[e.resp.status])a.status=e.resp.status;S.apps.unshift(a);n++}
  else if(a.via==='PILOT'&&r.t>(a.bt||0)){a.bt=r.t;if(r.status==='CANCELLED'){if(!['COMPLETED','REJECTED','CANCELLED'].includes(a.status)){a.status='CANCELLED';a.hist.push({t:now(),who:r.pilot.name,act:'CANCEL',note:'飛手端取消'});n++}}
-  else if(r.ver>a.ver){const t=normApp({id,drone:r.drone&&r.drone.serial,name:r.name,pu:r.purpose,from:r.from,to:r.to,start:r.start,end:r.end,alt:r.alt});if(t){Object.assign(a,{drone:t.drone,name:t.name,pu:t.pu,from:t.from,to:t.to,start:t.start,end:t.end,alt:t.alt,ver:r.ver,status:'SUBMITTED',note:''});a.hist.push({t:now(),who:r.pilot.name,act:'RESUBMIT',note:'飛手端重送第 '+r.ver+' 版'+wn});n++}}}}
- if(n)saveS();return n}
-function bridgeOut(a){if(a.via!=='PILOT')return;const b=BR.read(),e=b.m[a.id];if(!e)return;e.resp={status:a.status,note:a.note||'',t:now(),from:a.from,to:a.to,start:a.start,end:a.end,alt:a.alt,by:'TWR-OP-01'};BR.write(b)}
-function bridgeAir(){const b=BR.read();b.air={t:now(),lim:{max:S.set.max,night:S.set.night},sched:API.getFlightSchedules().map(s=>({id:s.src,k:s.k,s:s.s,e:s.e,from:s.from,to:s.to,alt:s.alt}))};BR.write(b)}
+  else if(r.ver>a.ver){const t=normApp({id,drone:r.drone&&r.drone.serial,name:r.name,pu:r.purpose,from:r.from,to:r.to,start:r.start,end:r.end,alt:r.alt});if(t){Object.assign(a,{drone:t.drone,name:t.name,pu:t.pu,from:t.from,to:t.to,start:t.start,end:t.end,alt:t.alt,ver:r.ver,status:'SUBMITTED',note:''});a.wps=normWps(r.wps,a);a.pend=null;a.ucs='NONE';recompute(a);a.orig={start:a.start,end:a.end,wps:clone(a.wps),alt:a.alt,reqEnd:t.end};a.hist.push({t:now(),who:r.pilot.name,act:'RESUBMIT',note:'飛手端重送第 '+r.ver+' 版'+wn});n++}}}}
+ n+=bridgeUser(b);if(n)saveS();return n}
+function bridgeOut(a){if(a.via!=='PILOT')return;const b=BR.read(),e=b.m[a.id];if(!e)return;e.resp={status:a.status,note:a.note||'',t:now(),from:a.from,to:a.to,start:a.start,end:a.end,alt:a.alt,by:'TWR-OP-01',adj:adjOut(a)};BR.write(b)}
+function bridgeAir(){if(S.noSave)return;const b=BR.read();b.air={t:now(),lim:{max:S.set.max,night:S.set.night},sched:API.getFlightSchedules().map(s=>({id:s.src,k:s.k,s:s.s,e:s.e,from:s.from,to:s.to,alt:s.alt}))};BR.write(b)}
 function bridgeSync(){const n=bridgeIn();if(n){toast('收到飛手端更新 '+n+' 筆');if(S.view==='request')go('request');else refresh()}}
 const API={
  getApplications(){return S.apps},getApplicationById(id){return S.apps.find(a=>a.id===id)},
@@ -123,7 +134,7 @@ const SIMP={
   if(L<=mv){d.x=g.x;d.z=g.z;this.land(d)}else{d.x+=dx/L*mv;d.z+=dz/L*mv}}}};
 function allTel(){const L=[];for(const t of API.getLiveTelemetry()){const ts=pt(t.timestamp),la=+t.latitude,lo=+t.longitude;if(ts==null||!t.droneId||!isFinite(la)||!isFinite(lo)||Math.abs(la)>90||Math.abs(lo)>180)continue;const p=XZ(la,lo),alt=+t.altitude||0;
   L.push({id:String(t.droneId),x:p.x,z:p.z,alt,sp:+t.speed||0,h:+t.heading||0,bat:+t.battery||0,link:t.link||'ok',ts,ground:alt<=0,plan:t.plan||[],mission:t.missionId||'—',src:'LIVE'})}
- const t0=now(),M=[];for(const a of S.apps){if(a.status!=='APPROVED'||!(t0>=a.start&&t0<=a.end))continue;const A=PADS[a.from],B=PADS[a.to],p=(t0-a.start)/(a.end-a.start),r=Math.min(1,p/.1,(1-p)/.1),dx=B.x-A.x,dz=B.z-A.z;M.push({id:a.drone,x:A.x+dx*p,z:A.z+dz*p,alt:Math.round(a.alt*Math.max(0,r)),sp:Math.round(Math.hypot(dx,dz)/((a.end-a.start)/1e3)),h:(Math.atan2(dx,dz)*180/Math.PI+360)%360,bat:NaN,link:'na',ts:t0,ground:r<=0,plan:[{x:A.x,z:A.z},{x:B.x,z:B.z}],mission:a.id,src:'SCHEDULE'})}return L.concat(M)}
+ const t0=now(),M=[];for(const a of S.apps){if(a.status!=='APPROVED'||!(t0>=a.start&&t0<=a.end))continue;const e=estPos(a,t0);if(e)M.push(e)}return L.concat(M)}
 
 /* ===== 04 領域邏輯 ===== */
 const limitAt=t=>{const h=new Date(t).getHours();return h>=6&&h<18?S.set.max:Math.min(S.set.max,S.set.night)};
@@ -146,34 +157,20 @@ function evalAlerts(){const A={},add=(d,type,sev)=>{A[d.src+':'+d.id+':'+type]={
  for(const k of Object.keys(S.seen))if(!A[k]){delete S.seen[k];S.alerts.filter(a=>a.key===k&&!a.rec).forEach(a=>{a.rec=now();a.log.push(hh(now())+' 異常條件消失，已恢復')})}}
 const openAl=()=>S.alerts.filter(a=>a.status!=='RESOLVED').length;
 const adur=a=>{const s=Math.round(((a.rec||now())-a.time)/1e3);return(s<120?s+' 秒':Math.round(s/60)+' 分')+' '+(a.rec?'<span class="ok">恢復 '+hh(a.rec)+'</span>':'<span class="wn">持續中</span>')};
-/* 衝突檢查（專題原型簡化風險提示，非正式航空安全標準）。回傳 [項目,通過(true/false/null=資訊),說明] */
-function check(q){const a=PADS[q.from],b=PADS[q.to],s=S.set,R=[],oth=S.apps.filter(o=>o.id!==q.id&&o.status==='APPROVED'),id=l=>l.map(o=>o.id).join('、');
- const valid=a&&b&&q.from!==q.to&&q.start>0&&q.end>q.start&&Number.isFinite(q.alt);R.push(['資料有效性',!!valid,valid?'時間、起降點、高度格式正確':'時間或航線資料不合法']);if(!valid)return R;
- const hit=ZONES.filter(z=>segD(z,a,b)<z.r+30);R.push(['限制區交會',!hit.length,hit.length?'航線進入/接近 '+hit.map(z=>z.id).join('、')+'（30m 緩衝）':'未進入限制區']);
- const sp=oth.filter(o=>segSegD(a,b,PADS[o.from],PADS[o.to])<60),tm=oth.filter(o=>o.start<q.end&&q.start<o.end),both=sp.filter(o=>tm.includes(o)),cf=both.filter(o=>Math.abs(o.alt-q.alt)<40);
- R.push(['空間交會（資訊）',null,sp.length?'與 '+id(sp)+' 航線距離<60m 或相交':'無']);R.push(['時間重疊（資訊）',null,tm.length?'與 '+id(tm)+' 時段重疊':'無']);
- R.push(['排程衝突（空間+時間+高度差<40m）',!cf.length,cf.length?'衝突：'+id(cf):both.length?'空間與時間重疊，但高度差≥40m':'無衝突']);
- const sd=oth.filter(o=>o.drone===q.drone&&o.start<q.end&&q.start<o.end);R.push(['同機重複排程',!sd.length,sd.length?q.drone+' 與 '+id(sd)+' 重疊':'無']);
- const lv=S.T.filter(t=>t.src==='LIVE'&&!t.ground),fresh=lv.filter(t=>!t.bad),near=fresh.filter(t=>q.start<now()+3e5&&segD(t,a,b)<60&&Math.abs(t.alt-q.alt)<40),stale=lv.filter(t=>t.bad);
- R.push(['即時遙測衝突',!near.length&&!lv.some(t=>t.id===q.drone),near.length?'與 '+near.map(t=>t.id).join('、')+' 即時位置過近':lv.some(t=>t.id===q.drone)?q.drone+' 目前飛行中':stale.length?'有 '+stale.length+' 筆遙測過期（STALE），建議重新檢查':'無有效即時遙測衝突']);
- const n=occ(q.start,q.end,q.id,q.drone),l=limitAt(q.start);R.push(['空域容量（僅真實資料）',n<l,'同時預估 '+n+' 架 / 上限 '+l+'（排程＋實際遙測，機號去重；模擬不計入）']);
- R.push(['高度限制',q.alt<=s.maxAlt&&q.alt>=s.minAlt,'申請 '+q.alt+'m，允許 '+s.minAlt+'–'+s.maxAlt+'m']);R.push(['起飛時間',q.start>=now()-6e4,q.start>=now()-6e4?'有效':'起飛時間已過']);return R}
-const slots=q=>{const o=[],d=q.end-q.start,n0=Math.ceil(now()/9e5)*9e5;for(let t=n0;t<n0+24*HR&&o.length<4;t+=9e5)if(occ(t,t+d,q.id,q.drone)<limitAt(t)&&t!==q.start)o.push(hh(t));return o};
-
 /* ===== 05 3D 空域 ===== */
 const SXZ=.1,SY=.4,P3=(x,z,a)=>new THREE.Vector3(x*SXZ,a*SY,-z*SXZ);
 const MAP=document.createElement('div');MAP.id='map';
-const NT=1500,V={d:{},show:{live:1,sim:1,routes:1,trails:1,sched:1,zones:1,layers:1},band:'all',sk:null};let R3,SC,CM,O={th:.7,ph:1,r:250,ty:12},ring,lastTr=0,gl=true;
+const NT=1500,V={d:{},show:{live:1,sim:1,routes:1,trails:1,sched:1,zones:1,layers:1,wps:1},band:'all',sk:null};let R3,SC,CM,O={th:.7,ph:1,r:250,ty:12},ring,lastTr=0,gl=true;
 function sprite(txt,col){const c=document.createElement('canvas');c.width=160;c.height=40;const x=c.getContext('2d');x.font='bold 22px monospace';x.fillStyle=col;x.fillText(txt,4,28);const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthTest:false}));s.scale.set(16,4,1);return s}
 const disp=o=>o.traverse(c=>{if(c.geometry)c.geometry.dispose();if(c.material){if(c.material.map)c.material.map.dispose();c.material.dispose()}});
 function init3d(){
- MAP.innerHTML='<div class="ctl">'+[['live','LIVE 遙測'],['sim','排程推估'],['routes','航線'],['trails','航跡'],['sched','核准排程航線'],['zones','限制區'],['layers','高度層']].map(k=>`<button class="on" data-k="${k[0]}">${k[1]}</button>`).join('')+'<select id="band"><option value="all">全部高度</option><option value="0-50">0–50m</option><option value="50-100">50–100m</option><option value="100-999">100m 以上</option></select></div><div class="leg"><i style="background:#4BD49B"></i>LIVE 遙測（錐形）<i style="background:#B58CFF"></i>排程推估位置（菱形，非遙測）<i style="background:#F5BD55"></i>排程航線（預定，非航跡）<i style="background:#8FA5BD"></i>航跡<i style="background:#FF6877"></i>限制區　示意空域，非正式航空圖資</div>';
+ MAP.innerHTML='<div class="ctl">'+[['live','LIVE 遙測'],['sim','排程推估'],['routes','航線'],['trails','航跡'],['sched','核准排程航線'],['zones','限制區'],['layers','高度層'],['wps','航點']].map(k=>`<button class="on" data-k="${k[0]}">${k[1]}</button>`).join('')+'<select id="band"><option value="all">全部高度</option><option value="0-50">0–50m</option><option value="50-100">50–100m</option><option value="100-999">100m 以上</option></select></div><div class="leg"><i style="background:#4BD49B"></i>LIVE 遙測（錐形）<i style="background:#B58CFF"></i>排程推估位置（菱形，非遙測）<i style="background:#F5BD55"></i>排程航線（預定，非航跡）<i style="background:#8FA5BD"></i>航跡<i style="background:#FF6877"></i>限制區　<span style="color:#4BD49B">▲</span>起飛 <span style="color:#49B8FF">●</span>航點 <span style="color:#F5BD55">■</span>中停 <span style="color:#B58CFF">◆</span>任務 <span style="color:#FF9F6B">▼</span>降落　示意空域，非正式航空圖資</div>';
  if(typeof THREE==='undefined'){gl=false;MAP.insertAdjacentHTML('beforeend','<p class="cr" style="padding:50px">Three.js 載入失敗（需網路存取 cdnjs），3D 地圖無法使用，其他功能不受影響。</p>');return}
  try{R3=new THREE.WebGLRenderer({antialias:true})}catch(e){gl=false;MAP.insertAdjacentHTML('beforeend','<p class="cr" style="padding:50px">此瀏覽器無法初始化 WebGL，3D 地圖無法使用，其他功能不受影響。</p>');return}
  R3.setPixelRatio(Math.min(devicePixelRatio,2));MAP.prepend(R3.domElement);SC=new THREE.Scene();SC.background=new THREE.Color(0x060D18);SC.fog=new THREE.Fog(0x060D18,300,700);CM=new THREE.PerspectiveCamera(50,1,1,2000);
  SC.add(new THREE.GridHelper(200,20,0x2a4a6b,0x15283d));
  const box=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(200,60,200)),new THREE.LineBasicMaterial({color:0x49B8FF,transparent:true,opacity:.45}));box.position.y=30;SC.add(box);
- V.layers=new THREE.Group();[50,100,150].forEach(h=>{const y=h*SY,l=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[-100,-100],[100,-100],[100,100],[-100,100]].map(p=>new THREE.Vector3(p[0],y,p[1]))),new THREE.LineBasicMaterial({color:0x49B8FF,transparent:true,opacity:.22}));V.layers.add(l);const s=sprite(h+'m','#8FA5BD');s.position.set(-104,y,100);V.layers.add(s)});SC.add(V.layers);
+ V.layers=new THREE.Group();layerH().forEach(h=>{const y=h*SY,l=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[-100,-100],[100,-100],[100,100],[-100,100]].map(p=>new THREE.Vector3(p[0],y,p[1]))),new THREE.LineBasicMaterial({color:0x49B8FF,transparent:true,opacity:.22}));V.layers.add(l);const s=sprite(h+'m','#8FA5BD');s.position.set(-104,y,100);V.layers.add(s)});SC.add(V.layers);
  V.zones=new THREE.Group();ZONES.forEach(z=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(z.r*SXZ,z.r*SXZ,60,40,1,true),new THREE.MeshBasicMaterial({color:0xFF6877,transparent:true,opacity:.16,side:THREE.DoubleSide,depthWrite:false}));m.position.set(z.x*SXZ,30,-z.z*SXZ);V.zones.add(m);const s=sprite(z.id,'#FF6877');s.position.set(z.x*SXZ,64,-z.z*SXZ);V.zones.add(s)});SC.add(V.zones);
  V.sched=new THREE.Group();SC.add(V.sched);
  for(const[k,p]of Object.entries(PADS)){const s=sprite(k,'#8FA5BD');s.position.set(p.x*SXZ,2,-p.z*SXZ);SC.add(s)}
@@ -197,30 +194,31 @@ function mk(t){const o={};o.g=new THREE.Group();const sim=t.src==='SCHEDULE';
  o.rt=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:sim?0xB58CFF:0x49B8FF,transparent:true,opacity:.55}));SC.add(o.rt);return V.d[t.uid]=o}
 function rmObj(k){const o=V.d[k];[o.g,o.v,o.tr,o.rt].forEach(x=>{SC.remove(x);disp(x)});delete V.d[k]}
 function pick(e){const r=R3.domElement.getBoundingClientRect(),m=new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),rc=new THREE.Raycaster();rc.setFromCamera(m,CM);
- const h=rc.intersectObjects(Object.values(V.d).filter(o=>o.g.visible).map(o=>o.cone))[0];S.sel=h?h.object.userData.uid:null;refresh()}
+ const wh=rc.intersectObjects(V.wpm||[])[0];if(wh){S.wpSel=wh.object.userData;S.cur=S.wpSel.app;V.wsig=null;refresh2();return}
+ const h=rc.intersectObjects(Object.values(V.d).filter(o=>o.g.visible).map(o=>o.cone))[0];S.sel=h?h.object.userData.uid:null;S.wpSel=null;V.wsig=null;refresh2()}
 function frame(){requestAnimationFrame(frame);const t=performance.now(),dt=Math.min(.1,(t-(frame.l||t))/1e3);frame.l=t;S.last=t;if(S.simOn)SIMP.step(dt);derive();if(!gl)return;
  const[lo,hi]=V.band==='all'?[-1,9999]:V.band.split('-').map(Number),cur=new Set();
  S.T.forEach(d=>{cur.add(d.uid);const o=V.d[d.uid]||mk(d),p=P3(d.x,d.z,d.alt),sim=d.src==='SCHEDULE',col=d.status==='normal'&&sim?0xB58CFF:parseInt(ST[d.status][2].slice(1),16),on=sim?V.show.sim:V.show.live;
   o.g.position.copy(p);o.g.rotation.y=Math.PI-d.h*Math.PI/180;o.cone.material.color.set(col);o.cone.material.opacity=d.bad||d.link==='lost'?.4:1;o.v.position.set(p.x,0,p.z);o.v.scale.y=d.alt*SY||.01;
   o.g.visible=o.v.visible=on&&((d.alt>=lo&&d.alt<=hi)||(d.ground&&V.band==='all'));o.tr.visible=o.g.visible&&!!V.show.trails;
-  const pk=d.plan.map(q=>q.x+','+q.z).join(';')+d.alt;if(o.pk!==pk&&d.plan.length>1){o.pk=pk;o.rt.geometry.dispose();o.rt.geometry=new THREE.BufferGeometry().setFromPoints(d.plan.map(q=>P3(q.x,q.z,d.alt||60)))}
+  const pk=d.plan.map(q=>q.x+','+q.z+','+q.alt).join(';')+d.alt;if(o.pk!==pk&&d.plan.length>1){o.pk=pk;o.rt.geometry.dispose();o.rt.geometry=new THREE.BufferGeometry().setFromPoints(d.plan.map(q=>P3(q.x,q.z,q.alt!=null?q.alt:(d.alt||60))))}
   o.rt.visible=!!V.show.routes&&o.g.visible&&d.plan.length>1&&!d.ground;
   if(d.ground){o.tn=0;o.tr.geometry.setDrawRange(0,0)}else if(t-lastTr>400&&!d.bad&&d.link!=='lost'){if(o.tn>=NT){o.tp.copyWithin(0,3);o.tn=NT-1}o.tp.set([p.x,p.y,p.z],o.tn*3);o.tn++;o.tr.geometry.setDrawRange(0,o.tn);o.tr.geometry.attributes.position.needsUpdate=true}});
  Object.keys(V.d).forEach(k=>{if(!cur.has(k))rmObj(k)});if(t-lastTr>400)lastTr=t;
- const ap=S.apps.filter(a=>a.status==='APPROVED'),sk=ap.map(a=>a.id+a.from+a.to+a.alt).join();
- if(sk!==V.sk){V.sk=sk;V.sched.children.slice().forEach(c=>{V.sched.remove(c);c.geometry.dispose();c.material.dispose()});ap.forEach(a=>V.sched.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([P3(PADS[a.from].x,PADS[a.from].z,a.alt),P3(PADS[a.to].x,PADS[a.to].z,a.alt)]),new THREE.LineBasicMaterial({color:0xF5BD55,transparent:true,opacity:.7}))))}
- V.sched.visible=!!V.show.sched;V.zones.visible=!!V.show.zones;V.layers.visible=!!V.show.layers;
+ const ap=S.apps.filter(a=>a.status==='APPROVED'),sk=ap.map(a=>a.id+a.ver+a.start+wsig(a.wps)).join();
+ if(sk!==V.sk){V.sk=sk;V.sched.children.slice().forEach(c=>{V.sched.remove(c);c.geometry.dispose();c.material.dispose()});ap.forEach(a=>V.sched.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints((a.geom||[]).map(q=>P3(q.x,q.z,q.alt))),new THREE.LineBasicMaterial({color:0xF5BD55,transparent:true,opacity:.7}))))}
+ wpSync();V.sched.visible=!!V.show.sched;V.zones.visible=!!V.show.zones;V.layers.visible=!!V.show.layers;
  const so=S.sel&&V.d[S.sel];ring.visible=!!(so&&so.g.visible);if(so)ring.position.copy(so.g.position),ring.position.y-=3;
  CM.position.set(O.r*Math.sin(O.ph)*Math.sin(O.th),O.ty+O.r*Math.cos(O.ph),O.r*Math.sin(O.ph)*Math.cos(O.th));CM.lookAt(0,O.ty,0);R3.render(SC,CM)}
 
 /* ===== 06 畫面 ===== */
-const NAV=[['overview','塔台總覽','TOWER OVERVIEW'],['monitor','空域監控','AIRSPACE MONITORING'],['request','申請受理中心','APPLICATION CENTER'],['airspace','空域管理','AIRSPACE MGMT'],['alert','異常管理','ALERT MGMT'],['record','飛行紀錄','FLIGHT RECORDS']];
+const NAV=[['overview','塔台總覽','TOWER OVERVIEW'],['monitor','空域監控','AIRSPACE MONITORING'],['request','申請受理中心','APPLICATION CENTER'],['plan','航點管理','WAYPOINTS'],['optimize','空域最佳化','OPTIMIZER'],['airspace','空域管理','AIRSPACE MGMT'],['analytics','空域分析','ANALYTICS'],['alert','異常管理','ALERT MGMT'],['record','飛行紀錄','FLIGHT RECORDS'],['user','使用者端模擬','USER PORTAL'],['test','系統測試','SELF-TEST']];
 $('#nav').insertAdjacentHTML('beforeend',NAV.map(n=>`<button data-v="${n[0]}" onclick="go('${n[0]}')">${n[1]}<small>${n[2]}</small></button>`).join(''));
-const bd=s=>`<span class="b ${ST[s][1]}">${ST[s][0]}</span>`,sb=s=>`<span class="b ${AST[s][1]}">${AST[s][0]}</span>`,srcb=t=>t==='SCHEDULE'?'<span class="b bl">排程推估</span>':t==='SIMULATION'?'<span class="b sm">SIMULATION</span>':t==='MANUAL'?'<span class="b wn">MANUAL</span>':'<span class="b ok">LIVE</span>';
+const bd=s=>`<span class="b ${ST[s][1]}">${ST[s][0]}</span>`,sb=s=>`<span class="b ${AST[s][1]}">${AST[s][0]}</span>`,srcb=t=>t==='SCHEDULE'?'<span class="b est">ESTIMATED 排程推估</span>':t==='SIMULATION'?'<span class="b sm">SIMULATION</span>':t==='MANUAL'?'<span class="b wn">MANUAL</span>':'<span class="b ok">LIVE</span>';
 const bat=b=>!Number.isFinite(b)?'—':`<div class="bar" style="width:70px;display:inline-block;vertical-align:middle"><i style="width:${b}%;background:${b<15?'#FF6877':b<25?'#F5BD55':'#4BD49B'}"></i></div> <span class="n">${b.toFixed(0)}%</span>`;
 const kp=(l,v,c='')=>`<div class="k"><span>${l}</span><b class="${c}">${v}</b></div>`;
 const airN=()=>S.T.filter(d=>d.src==='LIVE'&&!d.ground).length;
-function detail(){const d=S.T.find(x=>x.uid===S.sel);if(!d)return'<div class="p"><h3>無人機資訊</h3><p class="note">點擊 3D 空域中的飛行器或清單項目以檢視。已核准排程不等於飛行中，沒有遙測的排程不會顯示為飛行器。</p></div>';
+function detail(){if(S.wpSel)return wpDetail();const d=S.T.find(x=>x.uid===S.sel);if(!d)return'<div class="p"><h3>無人機資訊</h3><p class="note">點擊 3D 空域中的飛行器或清單項目以檢視。已核准排程不等於飛行中，沒有遙測的排程不會顯示為飛行器。</p></div>';
  const mz=Math.min(...ZONES.map(z=>Math.hypot(d.x-z.x,d.z-z.z)-z.r)),stale=d.bad||d.link==='lost',p=LL(d.x,d.z);
  const act=d.ground?'地面待命':d.link==='lost'?'通訊中斷，位置為最後已知（非即時）':d.bad?'遙測逾時 '+(d.age/1e3).toFixed(0)+' 秒（STALE），位置非即時':d.zone?'位於限制空域 '+d.zone.id:d.off>150?'偏離航線 '+d.off.toFixed(0)+'m':'沿預定航線';
  const rt=d.plan.length>1?d.plan.map(q=>q.x.toFixed(0)+','+q.z.toFixed(0)).join(' → '):'無';
@@ -239,8 +237,8 @@ overview(){const c=cap(),n=s=>S.apps.filter(r=>r.status===s).length,ap=S.apps.fi
  <div class="p span"><h3>近期飛行申請</h3><div class="tw"><table><tr><th>編號</th><th>操作人</th><th>機號</th><th>航線</th><th>起飛</th><th>狀態</th></tr>${arows(6)}</table></div></div></div>`},
 monitor(){const ap=S.apps.filter(a=>a.status==='APPROVED');return`<div class="mon"><div class="map" id="slot"></div><div class="col"><div id="dv">${detail()}${capPanel()}</div><div class="p"><h3>已核准排程（無遙測＝尚未飛行）</h3>${ap.map(a=>`<div class="row"><span>${hh(a.start)} ${esc(a.drone)}</span><span>${a.from}→${a.to}</span></div>`).join('')||'<p class="note">無</p>'}</div><div class="p"><h3>位置資料說明</h3><p class="note">尚未串接真實遙測。飛行器位置依「已核准申請的起飛–結束時段」沿起降點直線推估（藍色菱形＝排程推估），不是真實位置；LIVE 遙測串接後才會以錐形標示。</p></div></div></div>`},
 request(){const q=API.getApplicationById(S.cur),k=S.rq.toLowerCase(),L=S.apps.filter(a=>(S.rf==='ALL'||a.status===S.rf)&&(!k||(a.id+a.op+a.drone+a.name).toLowerCase().includes(k)));
- return`<div class="ov" style="grid-template-columns:1fr 480px"><div class="col"><div class="p"><h3>申請列表（來源：操作人員端；目前為本機 DEMO）</h3><div class="g4" style="grid-template-columns:200px 1fr;margin-bottom:8px"><select onchange="S.rf=this.value;go('request')"><option value="ALL">全部狀態</option>${Object.keys(AST).map(s=>`<option value="${s}" ${S.rf===s?'selected':''}>${AST[s][0]}</option>`).join('')}</select><input placeholder="搜尋編號/操作人/機號/任務（按 Enter）" value="${esc(S.rq)}" onchange="S.rq=this.value;go('request')"></div><div class="tw"><table><tr><th>申請編號</th><th>操作人/帳號</th><th>機號</th><th>任務</th><th>起降</th><th>時段</th><th>高度</th><th>狀態</th></tr>${L.map(a=>`<tr class="c ${a.id===S.cur?'sel':''}" onclick="S.cur='${a.id}';go('request')"><td class="mono">${a.id}${a.demo?' <span class="b sm">DEMO</span>':''}${a.via?' <span class="b bl">飛手端</span>':''}</td><td>${esc(a.op)}<br><span class="note">${esc(a.acct)}</span></td><td class="mono">${esc(a.drone)}</td><td>${esc(a.name)}</td><td>${a.from}→${a.to}</td><td class="n">${hh(a.start)}–${hh(a.end)}</td><td class="n">${a.alt}m</td><td>${sb(a.status)}</td></tr>`).join('')||'<tr><td colspan="8" class="empty">沒有符合的申請。後端尚未建立，可於下方匯入 JSON 測試。</td></tr>'}</table></div></div>
- <div class="p"><h3>接收申請（暫以 JSON 匯入；每筆皆驗證起降點、時間與高度）</h3><textarea id="imp" rows="4" placeholder='[{"op":"北辰測繪","acct":"op001","drone":"UAS-011","name":"航測","pu":"測繪","from":"P0","to":"P3","start":"2026-12-10T09:00","alt":100}]'></textarea><button class="btn pri" style="margin-top:6px" onclick="impJ()">匯入申請</button> </div></div>
+ return`<div class="ov" style="grid-template-columns:1fr 480px"><div class="col"><div class="p"><h3>申請列表（來源：操作人員端；目前為本機 DEMO）</h3><div class="g4" style="grid-template-columns:200px 1fr;margin-bottom:8px"><select onchange="S.rf=this.value;go('request')"><option value="ALL">全部狀態</option>${Object.keys(AST).map(s=>`<option value="${s}" ${S.rf===s?'selected':''}>${AST[s][0]}</option>`).join('')}</select><input placeholder="搜尋編號/操作人/機號/任務（按 Enter）" value="${esc(S.rq)}" onchange="S.rq=this.value;go('request')"></div><div class="tw"><table><tr><th>申請編號</th><th>操作人/帳號</th><th>機號</th><th>任務</th><th>起降</th><th>時段</th><th>高度</th><th>狀態</th><th>起飛調整</th></tr>${L.map(a=>`<tr class="c ${a.id===S.cur?'sel':''}" onclick="S.cur='${a.id}';go('request')"><td class="mono">${a.id}${a.demo?' <span class="b sm">DEMO</span>':''}${a.via?' <span class="b bl">飛手端</span>':''}</td><td>${esc(a.op)}<br><span class="note">${esc(a.acct)}</span></td><td class="mono">${esc(a.drone)}</td><td>${esc(a.name)}</td><td>${a.from}→${a.to}</td><td class="n">${hh(a.start)}–${hh(a.end)}</td><td class="n">${a.alt}m</td><td>${sb(a.status)}</td><td>${adjBadge(a)}</td></tr>`).join('')||'<tr><td colspan="9" class="empty">沒有符合的申請。後端尚未建立，可於下方匯入 JSON 測試。</td></tr>'}</table></div></div>
+ ${adjPanel()}<div class="p"><h3>接收申請（暫以 JSON 匯入；每筆皆驗證起降點、時間與高度）</h3><textarea id="imp" rows="4" placeholder='[{"op":"北辰測繪","acct":"op001","drone":"UAS-011","name":"航測","pu":"測繪","from":"P0","to":"P3","start":"2026-12-10T09:00","alt":100}]'></textarea><button class="btn pri" style="margin-top:6px" onclick="impJ()">匯入申請</button><button class="btn" onclick="openNewFlight('TOWER')">＋新增申請</button><button class="btn" onclick="demoScenario()">載入 DEMO 多機情境</button> </div></div>
  <div class="col">${q?reqDetail(q):'<div class="p"><h3>申請詳細資料</h3><p class="note">點擊左側申請以檢視、檢查並審核。</p></div>'}</div></div>`},
 airspace(){const s=S.set,c=cap(),n0=Math.floor(now()/HR)*HR,bars=[];for(let i=0;i<12;i++){const h=n0+i*HR,u=occ(Math.max(h,now()),h+HR),l=limitAt(h);bars.push({h,u,l,p:u/l})}const good=bars.filter(b=>b.p<.6).map(b=>hh(b.h));
  return`<div style="display:grid;grid-template-columns:340px 1fr;gap:8px"><div class="p"><h3>容量設定（同時段、同空域；不限制登記無人機總數）</h3><label>最大同時飛行數（日間 06–18）</label><input id="s_max" type="number" min="1" value="${s.max}"><label>夜間最大同時飛行數</label><input id="s_ni" type="number" min="1" value="${s.night}"><label>警戒比例 (%)</label><input id="s_wn" type="number" value="${s.warn}"><label>最大高度 (m)</label><input id="s_hi" type="number" value="${s.maxAlt}"><label>最低高度 (m)</label><input id="s_lo" type="number" value="${s.minAlt}"><button class="btn pri" style="margin-top:10px;width:100%" onclick="saveSet()">套用設定</button><button class="btn" style="margin-top:6px;width:100%" onclick="resetAll()">清除本機 DEMO 資料（需確認）</button></div>
@@ -249,14 +247,6 @@ airspace(){const s=S.set,c=cap(),n0=Math.floor(now()/HR)*HR,bars=[];for(let i=0;
 alert(){const f=S.af,L=S.alerts.filter(a=>f==='all'||a.status!=='RESOLVED');
  return`<div class="p"><h3>異常事件中心 · 未處理 ${openAl()}（ACKNOWLEDGED 仍計入）</h3><div style="margin-bottom:8px"><button class="btn ${f==='open'?'pri':''}" onclick="S.af='open';go('alert')">未結案</button> <button class="btn ${f==='all'?'pri':''}" onclick="S.af='all';go('alert')">全部</button></div><div class="tw"><table><tr><th>警報 ID</th><th>來源</th><th>時間</th><th>相關飛行器</th><th>類型</th><th>嚴重度</th><th>狀態</th><th>持續/恢復</th><th>最後已知位置</th><th>處理人員</th><th>處理紀錄</th><th>操作</th></tr>${L.map(a=>`<tr><td class="mono">${a.id}</td><td>${a.src==='SCHEDULE'?'<span class="b sm">SIM</span>':a.src==='LIVE'?'<span class="b ok">LIVE</span>':'系統'}</td><td class="n">${hh(a.time)}</td><td>${esc(a.drone)||'空域'}</td><td>${ATYPE[a.type]}</td><td class="sev-${a.sev}">${a.sev}</td><td>${a.status}</td><td>${adur(a)}</td><td class="n note">${esc(a.last)}</td><td>${esc(a.who)}</td><td class="note">${a.log.map(esc).join('<br>')||'—'}</td><td>${a.status==='OPEN'?`<button class="a" onclick="alAct('${a.id}','ACKNOWLEDGED')">ACK</button>`:''}${a.status!=='RESOLVED'?`<button class="a" onclick="alAct('${a.id}','RESOLVED')">RESOLVED</button>`:''}</td></tr>`).join('')||'<tr><td colspan="12" class="empty">無事件</td></tr>'}</table></div><p class="note" style="margin-top:6px">條件消失後再次發生，會建立新的事件編號，不覆蓋舊紀錄。</p></div>`},
 record(){return`<div class="p"><h3>飛行紀錄（遙測確認／人工結案／模擬完成分開標示）</h3><div class="g4" style="margin-bottom:8px"><div><label>起始日期</label><input type="date" id="r_f" oninput="rec()"></div><div><label>結束日期</label><input type="date" id="r_t" oninput="rec()"></div><div><label>識別編號</label><input id="r_i" oninput="rec()"></div><div><label>資料來源</label><select id="r_y" onchange="rec()"><option value="">全部</option><option>LIVE</option><option>MANUAL</option><option>SIMULATION</option></select></div></div><button class="btn pri" onclick="csv()">匯出 CSV</button><div class="tw" style="margin-top:8px" id="rt"></div></div>`}};
-function svgPrev(q){const X=x=>x*.1+100,Y=z=>100-z*.1,oth=S.apps.filter(o=>o.id!==q.id&&o.status==='APPROVED');
- return`<svg viewBox="0 0 200 200" style="width:100%;max-width:300px;background:#060D18;border:1px solid var(--ln)">${ZONES.map(z=>`<circle cx="${X(z.x)}" cy="${Y(z.z)}" r="${z.r*.1}" fill="rgba(255,104,119,.18)" stroke="#FF6877"/><text x="${X(z.x)}" y="${Y(z.z)}" fill="#FF6877" font-size="6" text-anchor="middle">${z.id}</text>`).join('')}${oth.map(o=>`<line x1="${X(PADS[o.from].x)}" y1="${Y(PADS[o.from].z)}" x2="${X(PADS[o.to].x)}" y2="${Y(PADS[o.to].z)}" stroke="#F5BD55" stroke-dasharray="3" opacity=".7"/>`).join('')}<line x1="${X(PADS[q.from].x)}" y1="${Y(PADS[q.from].z)}" x2="${X(PADS[q.to].x)}" y2="${Y(PADS[q.to].z)}" stroke="#49B8FF" stroke-width="2"/>${Object.entries(PADS).map(([k,p])=>`<circle cx="${X(p.x)}" cy="${Y(p.z)}" r="2.5" fill="#8FA5BD"/><text x="${X(p.x)+4}" y="${Y(p.z)-3}" fill="#8FA5BD" font-size="6">${k}</text>`).join('')}</svg><p class="note">藍：本申請航線；黃虛線：其他已核准排程；紅：限制區（俯視預覽）</p>`}
-function reqDetail(q){const open=OPEN_ST.includes(q.status)||q.status==='NEEDS_REVISION',R=open?check(q):[],sl=R.some(r=>r[0].startsWith('空域容量')&&!r[1])?slots(q):null,ok=OPEN_ST.includes(q.status);
- return`<div class="p"><h3>${q.id} · 第 ${q.ver} 版 ${sb(q.status)} ${q.demo?'<span class="b sm">DEMO 測試資料</span>':''}</h3>
- <div class="row"><span>操作人</span><span>${esc(q.op)}（${esc(q.acct)}）</span></div><div class="row"><span>飛行器</span><span class="mono">${esc(q.drone)}</span></div><div class="row"><span>任務</span><span>${esc(q.name)}（${esc(q.pu)}）</span></div><div class="row"><span>起飛點 → 降落點</span><span>${q.from} ${PADS[q.from].n} → ${q.to} ${PADS[q.to].n}</span></div><div class="row"><span>預定時間</span><span class="n">${dd(q.start)} ${hh(q.start)}–${hh(q.end)}</span></div><div class="row"><span>高度</span><span class="n">${q.alt} m</span></div><div class="row"><span>申請時間</span><span class="n">${dd(q.submitted)} ${hh(q.submitted)}</span></div>${q.note?`<div class="row"><span>塔台意見</span><span>${esc(q.note)}</span></div>`:''}<div style="margin-top:8px">${svgPrev(q)}</div></div>
- ${R.length?`<div class="p"><h3>衝突與容量檢查（核准時會重新執行）</h3>${R.map(r=>`<div class="row"><span class="${r[1]===null?'bl':r[1]?'ok':'cr'}">${r[1]===null?'資訊':r[1]?'通過':'未通過'} · ${r[0]}</span><span>${r[2]}</span></div>`).join('')}${sl?`<p style="margin-top:6px" class="wn">容量不足。可用起飛時段：${sl.join('、')||'無足夠排程資料'}</p>`:''}<p class="note" style="margin-top:6px">專題原型的簡化風險提示（直線航線、固定緩衝），非正式航空安全驗證。</p></div>`:''}
- <div class="p"><h3>塔台審核</h3>${ok?`<button class="a" onclick="act('${q.id}','rev')">開始審核</button><button class="a" onclick="act('${q.id}','ok')">核准</button><button class="a" onclick="act('${q.id}','no')">退件</button><button class="a" onclick="act('${q.id}','fix')">要求補件</button><button class="a" onclick="act('${q.id}','time')">修改時段</button><button class="a" onclick="act('${q.id}','route')">修改航線</button><button class="a" onclick="act('${q.id}','wait')">候補</button>`:''}${q.status==='NEEDS_REVISION'?``:''}${['APPROVED','NEEDS_REVISION'].includes(q.status)||ok?`<button class="a" onclick="act('${q.id}','cancel')">取消</button>`:''}${q.status==='APPROVED'?`<button class="a" onclick="complete('${q.id}')">人工標記完成（MANUAL）</button>`:''}
- <h3 style="margin-top:10px">審核歷史</h3>${q.hist.slice().reverse().map(h=>`<div class="row"><span class="n">${dd(h.t)} ${hh(h.t)} ${esc(h.who)}</span><span>${esc(h.act)}${h.note?'：'+esc(h.note):''}</span></div>`).join('')||'<p class="note">無</p>'}</div>`}
 function simPanel(){const pads=Object.entries(PADS).map(([k,p])=>`<option value="${k}">${k} ${p.n}</option>`).join('');
  return`<div class="p" style="border-color:var(--sm)"><h3 class="sm">模擬模式 SIMULATION（不混入真實遙測與容量）</h3>${S.simOn?`<button class="btn" onclick="simTog(0)">停止模擬（清除模擬無人機）</button>
  <label>無人機編號</label><input id="m_id" value="SIM-${S.simD.length+1}"><label>位置（場站）</label><select id="m_pad">${pads}</select><label>目的場站</label><select id="m_to">${pads}</select><div class="g4" style="grid-template-columns:1fr 1fr 1fr"><div><label>高度m</label><input id="m_al" type="number" value="80"></div><div><label>速度m/s</label><input id="m_sp" type="number" value="10"></div><div><label>電量%</label><input id="m_bt" type="number" value="80"></div></div><button class="btn pri" style="margin-top:6px" onclick="simAdd()">新增模擬無人機</button>
@@ -270,25 +260,533 @@ function impJ(){let a;try{a=JSON.parse($('#imp').value)}catch(e){return toast('J
 function demoApps(){const t=Math.ceil(now()/9e5)*9e5+9e5,D=(op,dr,f,to,m,al,pu)=>({op,acct:'demo',drone:dr,name:'DEMO '+pu,pu,from:f,to,start:t+m*6e4,alt:al,demo:1});API.importApplications([D('DEMO 北辰測繪','UAS-D1','P0','P3',0,100,'測繪'),D('DEMO 中台物流','UAS-D2','P1','P2',10,70,'物流'),D('DEMO 城南安全','UAS-D3','P4','P0',20,60,'安全巡邏')]);toast('已載入 DEMO 測試資料（非真實申請）');go('request')}
 function act(id,a){const q=API.getApplicationById(id);if(!q)return;
  if(a==='rev'){API.updateApplicationStatus(id,'REVIEWING','','開始審核')}
- else if(a==='ok'){if(!OPEN_ST.includes(q.status))return toast('此狀態不可核准');const R=check(q),bad=R.filter(r=>r[1]===false);if(bad.length){toast('無法核准：'+bad.map(b=>b[0]).join('、')+' 未通過');return go('request')}API.updateApplicationStatus(id,'APPROVED','','核准（已重新檢查資料、容量與衝突）');toast(id+' 已核准並建立排程（尚未起飛）')}
- else if(a==='time'){const v=prompt('新的起飛時間（例 2026-12-10T09:30，本地時間）：');if(v===null)return;const s=pt(v);if(s==null)return toast('時間格式不合法');const d=q.end-q.start;q.start=s;q.end=s+d;q.ver++;API.updateApplicationStatus(id,q.status,q.note,'修改時段 → '+dd(s)+' '+hh(s))}
- else if(a==='route'){const v=prompt('新的航線（起點-終點，例 P0-P3）：',q.from+'-'+q.to);if(v===null)return;const[f,t]=v.trim().toUpperCase().split('-');if(!PADS[f]||!PADS[t]||f===t)return toast('航線不合法');const d=q.end-q.start;q.from=f;q.to=t;q.end=q.start+Math.max(d,durOf(f,t));q.ver++;API.updateApplicationStatus(id,q.status,q.note,'修改航線 → '+f+'→'+t)}
+ else if(a==='ok'){if(!OPEN_ST.includes(q.status))return toast('此狀態不可核准');const R=check(q),bad=R.filter(r=>r[1]===false);if(bad.length){toast('無法核准：'+bad.map(b=>b[0]).join('、')+' 未通過');return go('request')}API.updateApplicationStatus(id,'APPROVED','','核准（已重新檢查資料、容量與衝突）');recheckAll(id,null,'核准');saveS();toast(id+' 已核准並建立排程（尚未起飛）')}
+ else if(a==='time'){return openAdjust(id)}
+ else if(a==='route'){const v=prompt('新的航線（起點-終點，例 P0-P3）：',q.from+'-'+q.to);if(v===null)return;const[f,t]=v.trim().toUpperCase().split('-');if(!PADS[f]||!PADS[t]||f===t)return toast('航線不合法');const d=q.end-q.start;q.ver++;setPads(q,f,t);API.updateApplicationStatus(id,q.status,q.note,'修改航線 → '+f+'→'+t)}
  else{const m={no:['REJECTED','退件'],fix:['NEEDS_REVISION','要求補件'],wait:['WAITLISTED','列入候補'],cancel:['CANCELLED','取消']}[a],r=prompt(m[1]+'原因'+(a==='fix'?'（必填）':'')+'：');if(r===null)return;if(a==='fix'&&!r.trim())return toast('必須填寫原因');API.updateApplicationStatus(id,m[0],r,m[1]);toast(id+' '+m[1])}
  go('request')}
-function demoResub(id){const q=API.getApplicationById(id),m=prompt('DEMO：模擬操作人將起飛時間改為「現在起幾分鐘後」：','30');if(m===null||!(+m>=0))return;const d=q.end-q.start;q.start=now()+m*6e4;q.end=q.start+d;q.ver++;q.note='';API.updateApplicationStatus(id,'SUBMITTED','','第 '+q.ver+' 版重送（DEMO），舊審核結果作廢');toast('已重送，需重新審核');go('request')}
+function demoResub(id){const q=API.getApplicationById(id),m=prompt('DEMO：模擬操作人將起飛時間改為「現在起幾分鐘後」：','30');if(m===null||!(+m>=0))return;const d=q.end-q.start;q.start=now()+m*6e4;q.ver++;recompute(q);q.note='';API.updateApplicationStatus(id,'SUBMITTED','','第 '+q.ver+' 版重送（DEMO），舊審核結果作廢');toast('已重送，需重新審核');go('request')}
 function complete(id){const q=API.getApplicationById(id);if(!confirm('確認人工標記完成？此紀錄將標示為 MANUAL，並非遙測驗證。'))return;API.updateApplicationStatus(id,'COMPLETED','人工標記完成（非遙測驗證）','完成（MANUAL）');S.recs.unshift({id:'FLT-'+String(++S.rid).padStart(3,'0'),app:id,date:dd(q.start),drone:q.drone,type:q.pu,start:hh(q.start),end:hh(q.end),route:q.from+'→'+q.to,alt:q.alt,res:'完成',src:'MANUAL'});saveS();toast('已建立飛行紀錄（MANUAL）');go('request')}
 function simTog(on){S.simOn=on;if(!on)S.simD=[];$('#mode').textContent=on?'':'排程推估模式 · 無即時遙測';$('#mode').className='pill'+(on?' sim':'');if(!on&&S.sel&&S.sel.startsWith('SIMULATION:'))S.sel=null;derive();evalAlerts();saveS();if(S.view)go('monitor')}
 function simAdd(){const id=$('#m_id').value.trim();if(!id||S.simD.some(d=>d.id===id))return toast('編號空白或重複');SIMP.add({id,pad:$('#m_pad').value,dest:$('#m_to').value,alt:+$('#m_al').value||80,sp:+$('#m_sp').value||10,bat:Math.max(0,Math.min(100,+$('#m_bt').value||80))});S.sel='SIMULATION:'+id;toast('已新增模擬機 '+id);derive();$('#simp').innerHTML=simPanel();refresh()}
 function simCmd(c){const id=S.sel&&S.sel.startsWith('SIMULATION:')?S.sel.slice(11):null;if(!id||!S.simD.some(d=>d.id===id))return toast('請先選取一架模擬無人機');SIMP.cmd(id,c);toast(id+'：'+c);derive();refresh()}
 function saveSet(){const v=i=>+$(i).value,n={max:v('#s_max'),night:v('#s_ni'),warn:v('#s_wn'),maxAlt:v('#s_hi'),minAlt:v('#s_lo')};if(Object.values(n).some(x=>!(x>0))||n.minAlt>=n.maxAlt||n.warn>100)return toast('設定值不合法');Object.assign(S.set,n);saveS();bridgeAir();toast('設定已套用');go('airspace')}
-function resetAll(){if(!confirm('清除本機 DEMO 申請、異常與飛行紀錄？此操作無法復原。'))return;try{localStorage.removeItem(KEY);localStorage.removeItem(OLDKEY)}catch(e){}S.apps=[];S.alerts=[];S.recs=[];S.seen={};saveS();go('airspace')}
+function resetAll(){if(!confirm('清除本機 DEMO 申請、異常與飛行紀錄？此操作無法復原。'))return;try{localStorage.removeItem(KEY);localStorage.removeItem(OLDKEY);localStorage.removeItem(OLDKEY2)}catch(e){}S.apps=[];S.alerts=[];S.recs=[];S.seen={};saveS();go('airspace')}
 function alAct(id,st){const a=S.alerts.find(x=>x.id===id);if(!a)return;a.status=st;a.who='TWR-OP-01 王塔台員';a.log.push(hh(now())+(st==='ACKNOWLEDGED'?' 確認接手':' 處理結案'));saveS();go('alert')}
 const recF=()=>S.recs.filter(r=>(!$('#r_f').value||r.date>=$('#r_f').value)&&(!$('#r_t').value||r.date<=$('#r_t').value)&&r.drone.toLowerCase().includes($('#r_i').value.trim().toLowerCase())&&(!$('#r_y').value||r.src===$('#r_y').value));
 const BAS=r=>BASIS[r.src==='LIVE'?'LIVE':r.src];
 function rec(){const L=recF();$('#rt').innerHTML=`<table><tr><th>任務/紀錄</th><th>飛行器</th><th>日期</th><th>起飛點→降落點</th><th>時間</th><th>高度</th><th>狀態</th><th>資料來源</th><th>完成依據</th></tr>${L.map(r=>`<tr><td class="mono">${esc(r.app||r.id)}<br><span class="note">${esc(r.id)}</span></td><td>${esc(r.drone)}</td><td>${r.date}</td><td>${esc(r.route)}</td><td class="n">${r.start}–${r.end}</td><td>${r.alt}</td><td class="ok">${esc(r.res)}</td><td>${srcb(r.src)}</td><td>${BAS(r)}</td></tr>`).join('')||'<tr><td colspan="9" class="empty">尚無飛行紀錄</td></tr>'}</table>`}
 function csv(){const L=recF();if(!L.length)return toast('沒有可匯出的資料');const H=['id','task_id','date','drone','type','start','end','route','alt_m','result','source','completion_basis'],c=v=>{let s=String(v==null?'':v);if(/^[=+\-@]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'},t=[H.join(','),...L.map(r=>[r.id,r.app,r.date,r.drone,r.type,r.start,r.end,r.route,r.alt,r.res,r.src,BAS(r)].map(c).join(','))].join('\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+t],{type:'text/csv'}));a.download='flight_records_'+dd(now())+'.csv';document.body.append(a);a.click();a.remove();toast('已匯出 '+L.length+' 筆')}
 
+/* ===== 09 UPGRADE：航點 / 4D 空域最佳化 / 起飛時段 / 空域分析 =====
+ 所有高度層、間隔、速度皆為「可設定的模擬參數」，並非真實航空法規數值。
+ 航路、抵達時間、位置皆為依飛行計畫推算（ESTIMATED），不是遙測。 */
+const MIN=6e4,ACTIVE=['APPROVED','SUBMITTED','REVIEWING','WAITLISTED'],OPENW=['SUBMITTED','REVIEWING','WAITLISTED'];
+const WT={TAKEOFF:['起飛點','#4BD49B','▲'],WAYPOINT:['航點','#49B8FF','●'],STOPOVER:['中停點','#F5BD55','■'],MISSION:['任務點','#B58CFF','◆'],LANDING:['降落點','#FF9F6B','▼']};
+const UCS_ALL=['NONE','PENDING CONFIRMATION','ACCEPTED','DISPUTED','CANCELLED'];
+const ADJ_REASONS=['空域流量過高','航路衝突','高度層分配調整','禁航區或限制區影響','其他空域管理需求'];
+const TOWER_WHO='TWR-OP-01 王塔台員';
+const CFG0=()=>({speed:10,vs:3,hsep:60,vsep:25,zbuf:30,maxShift:180,step:5,detIter:4,wAlt:15,wAdv:30,wMod:10,advK:1.5,bound:1000,area:4,
+ layers:[{id:'L1',lo:30,hi:60,mode:'OPEN'},{id:'L2',lo:60,hi:90,mode:'OPEN'},{id:'L3',lo:90,hi:120,mode:'OPEN'},{id:'L4',lo:120,hi:150,mode:'OPEN'}]});
+const CFG=CFG0();
+function loadCfg(j){if(!j||!j.cfg||typeof j.cfg!=='object')return;const c=j.cfg,d=CFG0();for(const k of Object.keys(d)){if(k==='layers')continue;if(Number.isFinite(+c[k])&&+c[k]>0)CFG[k]=+c[k]}
+ if(Array.isArray(c.layers)){const L=c.layers.filter(l=>l&&+l.hi>+l.lo&&+l.lo>=0).map((l,i)=>({id:String(l.id||'L'+(i+1)).slice(0,6),lo:+l.lo,hi:+l.hi,mode:l.mode==='CLOSED'?'CLOSED':'OPEN'}));if(L.length)CFG.layers=L}}
+const clone=o=>JSON.parse(JSON.stringify(o));
+const fdt=t=>dd(t).slice(5)+' '+hh(t);
+const isG=w=>w.type==='TAKEOFF'||w.type==='LANDING'||w.type==='STOPOVER';
+const air=w=>!isG(w);
+const wxz=w=>w.pad&&PADS[w.pad]?{x:PADS[w.pad].x,z:PADS[w.pad].z}:XZ(w.lat,w.lon);
+const wsig=w=>w.map(p=>[p.type,p.pad||'',(+p.lat).toFixed(6),(+p.lon).toFixed(6),p.alt,p.dwell].join(':')).join('|');
+const cruiseOfW=(w,fb)=>{const a=w.filter(air).map(p=>+p.alt).filter(isFinite);return a.length?Math.max(...a):(+fb>0?+fb:80)};
+const layerOf=al=>{const l=CFG.layers.find(l=>al>=l.lo&&al<=l.hi);return l?l.id:null};
+const layerAlts=()=>CFG.layers.filter(l=>l.mode==='OPEN').map(l=>({id:l.id,alt:Math.round((l.lo+l.hi)/2)})).filter(l=>l.alt>=S.set.minAlt&&l.alt<=S.set.maxAlt);
+const layerOpen=al=>CFG.layers.some(l=>l.mode==='OPEN'&&al>=l.lo&&al<=l.hi);
+const layerH=()=>[...new Set(CFG.layers.flatMap(l=>[l.lo,l.hi]))].sort((a,b)=>a-b);
+
+/* ---------- 航點模型 ---------- */
+function normWps(raw,a){
+ const R=Array.isArray(raw)?raw.filter(w=>w&&typeof w==='object'):[],cz=+a.alt>0?+a.alt:80,out=[],ids=new Set();
+ const gid=w=>{let id=String(w&&w.id||'').slice(0,12);if(!id||ids.has(id)){let n=1;do{id='W'+String(n++).padStart(2,'0')}while(ids.has(id))}ids.add(id);return id};
+ const pad=(ty,p,w)=>{const l=LL(PADS[p].x,PADS[p].z);return{id:gid(w),name:String(w&&w.name||PADS[p].n).slice(0,24),type:ty,pad:p,lat:l.lat,lon:l.lon,alt:0,dwell:0,note:String(w&&w.note||'').slice(0,200),lock:0,auto:0}};
+ out.push(pad('TAKEOFF',a.from,R.find(w=>w.type==='TAKEOFF')));
+ for(const w of R){if(w.type==='TAKEOFF'||w.type==='LANDING')continue;const ty=WT[w.type]?w.type:'WAYPOINT';let la=+w.lat,lo=+w.lon;
+  if(!(w.lat!=null&&w.lat!==''&&w.lon!=null&&w.lon!==''&&Number.isFinite(la)&&Number.isFinite(lo))){if(w.x!=null&&w.z!=null&&Number.isFinite(+w.x)&&Number.isFinite(+w.z)){const p=LL(+w.x,+w.z);la=p.lat;lo=p.lon}else continue}
+  if(Math.abs(la)>90||Math.abs(lo)>180)continue;let al=+w.alt;if(!(al>=0&&al<=500))al=cz;
+  out.push({id:gid(w),name:String(w.name||WT[ty][0]).slice(0,24),type:ty,lat:la,lon:lo,alt:isG({type:ty})?0:al,dwell:Math.max(0,Math.min(600,+w.dwell||0)),note:String(w.note||'').slice(0,200),lock:w.lock?1:0,auto:w.auto?1:0})}
+ out.push(pad('LANDING',a.to,R.find(w=>w.type==='LANDING')));return out}
+const nextWid=a=>{let m=0;a.wps.forEach(w=>{const k=/^W(\d+)$/.exec(w.id);if(k)m=Math.max(m,+k[1])});return'W'+String(m+1).padStart(2,'0')};
+
+/* ---------- 四維航跡計算：時間、距離、高度剖面、中停占用 ---------- */
+const legT=(h,dz)=>Math.max(h/CFG.speed,Math.abs(dz)/CFG.vs)*1e3;
+function computePlan(wps,start,cz){
+ const pts=[],segs=[],legs=[];let t=start,prev=null;
+ wps.forEach((w,i)=>{const p=wxz(w),P={i,id:w.id,name:w.name,type:w.type,x:p.x,z:p.z,alt:isG(w)?0:+w.alt||0,arr:t,dep:t,dwell:0,dist:0,time:0,auto:!!w.auto};
+  if(prev){const t0=t,h=Math.hypot(P.x-prev.x,P.z-prev.z);
+   const hop=(a,b)=>{const hd=Math.hypot(b.x-a.x,b.z-a.z),dz=Math.abs(b.alt-a.alt);if(hd<1e-6&&dz<1e-6)return;const d=legT(hd,dz);segs.push({t0:t,t1:t+d,a:{x:a.x,z:a.z,alt:a.alt},b:{x:b.x,z:b.z,alt:b.alt},kind:'fly',i});t+=d};
+   if(isG(prev)&&isG(P)&&h>1){const top=Math.min(cz||80,CFG.vs*(h/2)/CFG.speed),cd=Math.min(h/2,top/CFG.vs*CFG.speed),ux=(P.x-prev.x)/h,uz=(P.z-prev.z)/h;
+    const A={x:prev.x,z:prev.z,alt:0},B={x:prev.x+ux*cd,z:prev.z+uz*cd,alt:top},C={x:P.x-ux*cd,z:P.z-uz*cd,alt:top},D={x:P.x,z:P.z,alt:0};hop(A,B);if(h-2*cd>1)hop(B,C);hop(C,D)}
+   else hop({x:prev.x,z:prev.z,alt:prev.alt},{x:P.x,z:P.z,alt:P.alt});
+   P.arr=t;P.dist=h;P.time=t-t0;legs.push({from:i-1,to:i,dist:h,time:t-t0,t0,t1:t})}
+  const dm=(w.type==='TAKEOFF'||w.type==='LANDING')?0:Math.max(0,+w.dwell||0);
+  if(dm>0){segs.push({t0:t,t1:t+dm*MIN,a:{x:P.x,z:P.z,alt:P.alt},b:{x:P.x,z:P.z,alt:P.alt},kind:'dwell',i});t+=dm*MIN}
+  P.dwell=dm;P.dep=t;pts.push(P);prev=P});
+ const landing=pts.length?pts[pts.length-1].arr:start;
+ const knots=[];segs.forEach((s,k)=>{if(k===0)knots.push({t:s.t0,alt:s.a.alt});knots.push({t:s.t1,alt:s.b.alt})});
+ let ch=0;for(let k=1;k<knots.length;k++)if(Math.abs(knots[k].alt-knots[k-1].alt)>.5&&(k<2||Math.abs(knots[k-1].alt-knots[k-2].alt)<=.5||true)){ch++}
+ /* 高度變化次數：以「連續爬升/下降/平飛」為單位。爬升→平飛→下降 = 2 次 */
+ const phase=[];for(let k=1;k<knots.length;k++){const d=knots[k].alt-knots[k-1].alt,s=Math.abs(d)<=.5?0:d>0?1:-1;if(s!==0&&phase[phase.length-1]!==s)phase.push(s)}
+ const geom=[];segs.forEach((s,k)=>{if(k===0)geom.push({x:s.a.x,z:s.a.z,alt:s.a.alt});const l=geom[geom.length-1];if(Math.hypot(s.b.x-l.x,s.b.z-l.z)>.01||Math.abs(s.b.alt-l.alt)>.01)geom.push({x:s.b.x,z:s.b.z,alt:s.b.alt})});
+ if(!geom.length&&pts.length)geom.push({x:pts[0].x,z:pts[0].z,alt:0});
+ const cruise=Math.round(Math.max(0,...segs.map(s=>Math.max(s.a.alt,s.b.alt))));
+ return{start,landing,total:landing-start,pts,legs,segs,geom,knots,cruise,dist:legs.reduce((s,l)=>s+l.dist,0),
+  stopTime:pts.filter(p=>p.type==='STOPOVER').reduce((s,p)=>s+p.dwell*MIN,0),holdTime:pts.filter(p=>p.type!=='STOPOVER').reduce((s,p)=>s+p.dwell*MIN,0),
+  altChanges:phase.length,sig:wsig(wps)}}
+function recompute(a){const P=computePlan(a.wps,a.start,cruiseOfW(a.wps,a.alt));a.end=P.landing;a.geom=P.geom.map(g=>({x:Math.round(g.x*10)/10,z:Math.round(g.z*10)/10,alt:Math.round(g.alt*10)/10}));
+ a.eta=P.pts.map(p=>({id:p.id,arr:p.arr,dep:p.dep}));a.altp=P.knots.map(k=>({t:k.t,alt:Math.round(k.alt*10)/10}));a.alt=P.cruise>0?P.cruise:a.alt;a.from=a.wps[0].pad;a.to=a.wps[a.wps.length-1].pad;
+ if(a.pend){const pw=a.pend.wps||a.wps;a.pend.end=computePlan(pw,a.pend.start,a.pend.cz||cruiseOfW(pw,a.alt)).landing}
+ Object.defineProperty(a,'_P',{value:P,writable:true,enumerable:false,configurable:true});return P}
+const cruiseOf=a=>cruiseOfW(a.wps,a.alt);
+function planOf(a){const P=a._P;if(P&&P.start===a.start&&P.sig===wsig(a.wps))return P;return recompute(a)}
+function normAdj(r){return{n:+r.n||0,orig:pt(r.orig),prev:pt(r.prev),start:pt(r.start),end:pt(r.end),t:pt(r.t)||now(),reason:String(r.reason||''),note:String(r.note||''),by:String(r.by||''),status:UCS_ALL.includes(r.status)?r.status:'PENDING CONFIRMATION',userT:pt(r.userT),userNote:String(r.userNote||''),cancelBy:r.cancelBy||'',src:r.src||'MANUAL',amend:!!r.amend,eta:Array.isArray(r.eta)?r.eta:[],landingOld:pt(r.landingOld),ctx:r.ctx||''}}
+function upg(a,o){const reqEnd=a.end;a.wps=normWps(o.wps,a);
+ a.adj=Array.isArray(o.adj)?o.adj.filter(r=>r&&typeof r==='object').map(normAdj):[];a.ucs=UCS_ALL.includes(o.ucs)?o.ucs:'NONE';
+ a.pend=o.pend&&pt(o.pend.start)?{n:+o.pend.n||0,start:pt(o.pend.start),end:pt(o.pend.end)||0,wps:Array.isArray(o.pend.wps)?normWps(o.pend.wps,a):null,cz:+o.pend.cz||0}:null;
+ a.opt=Array.isArray(o.opt)?o.opt:[];if(!a.pend&&a.ucs==='PENDING CONFIRMATION')a.ucs='NONE';
+ recompute(a);const og=o.orig&&pt(o.orig.start)?o.orig:null;
+ a.orig=og?{start:pt(og.start),end:pt(og.end)||a.end,wps:Array.isArray(og.wps)?normWps(og.wps,a):clone(a.wps.filter(w=>!w.auto)),alt:+og.alt||a.alt,reqEnd:pt(og.reqEnd)||reqEnd}:{start:a.start,end:a.end,wps:clone(a.wps),alt:a.alt,reqEnd};return a}
+
+/* ---------- 位置推估（ESTIMATED，非遙測） ---------- */
+const fa=(s,t)=>{const k=(t-s.t0)/(s.t1-s.t0);return[s.a.x+(s.b.x-s.a.x)*k,s.a.z+(s.b.z-s.a.z)*k,s.a.alt+(s.b.alt-s.a.alt)*k]};
+function posAt(P,t){const s=P.segs;if(!s.length)return null;if(t<=s[0].t0){const p=s[0].a;return{x:p.x,z:p.z,alt:p.alt,seg:s[0]}}
+ for(const g of s)if(t<=g.t1){const p=fa(g,Math.max(g.t0,t));return{x:p[0],z:p[1],alt:p[2],seg:g}}const l=s[s.length-1];return{x:l.b.x,z:l.b.z,alt:l.b.alt,seg:l}}
+function estPos(a,t){const P=planOf(a),p=posAt(P,t);if(!p)return null;const g=p.seg,hd=Math.hypot(g.b.x-g.a.x,g.b.z-g.a.z),du=(g.t1-g.t0)/1e3;
+ return{id:a.drone,x:p.x,z:p.z,alt:Math.round(p.alt),sp:g.kind==='dwell'?0:Math.round(hd/du),h:hd>.01?(Math.atan2(g.b.x-g.a.x,g.b.z-g.a.z)*180/Math.PI+360)%360:0,bat:NaN,link:'na',ts:t,ground:p.alt<=.5,
+  plan:P.geom.map(q=>({x:q.x,z:q.z,alt:q.alt})),mission:a.id,src:'SCHEDULE'}}
+
+/* ---------- 四維衝突：水平<H 且 垂直<V 且 同一時刻（線性運動的精確解，非取樣） ---------- */
+function winPair(sa,sb,H,Vs){const t0=Math.max(sa.t0,sb.t0),t1=Math.min(sa.t1,sb.t1);if(!(t1>t0))return null;
+ const A0=fa(sa,t0),B0=fa(sb,t0),A1=fa(sa,t1),B1=fa(sb,t1),D=t1-t0,hx=A0[0]-B0[0],hz=A0[1]-B0[1],hy=A0[2]-B0[2],vx=((A1[0]-B1[0])-hx)/D,vz=((A1[1]-B1[1])-hz)/D,vy=((A1[2]-B1[2])-hy)/D;
+ let lo=0,hi=D;const a=vx*vx+vz*vz,b=2*(hx*vx+hz*vz),c=hx*hx+hz*hz-H*H;
+ if(a<1e-12){if(c>=0)return null}else{const dc=b*b-4*a*c;if(dc<=0)return null;const q=Math.sqrt(dc);lo=Math.max(lo,(-b-q)/(2*a));hi=Math.min(hi,(-b+q)/(2*a))}
+ if(Math.abs(vy)<1e-12){if(Math.abs(hy)>=Vs)return null}else{let s1=(-Vs-hy)/vy,s2=(Vs-hy)/vy;if(s1>s2)[s1,s2]=[s2,s1];lo=Math.max(lo,s1);hi=Math.min(hi,s2)}
+ return hi-lo>1?[t0+lo,t0+hi]:null}
+function pairConf(PA,PB,H,Vs){const out=[];
+ for(const sa of PA.segs)for(const sb of PB.segs){if(sb.t0>=sa.t1||sa.t0>=sb.t1)continue;const w=winPair(sa,sb,H,Vs);if(w){const p=fa(sa,(w[0]+w[1])/2);out.push({t0:w[0],t1:w[1],x:p[0],z:p[1],alt:p[2]})}}
+ out.sort((p,q)=>p.t0-q.t0);const M=[];for(const w of out){const l=M[M.length-1];if(l&&w.t0<=l.t1+1000)l.t1=Math.max(l.t1,w.t1);else M.push({...w})}return M}
+function spatialNear(PA,PB,d){for(const sa of PA.segs){if(sa.kind==='dwell')continue;for(const sb of PB.segs){if(sb.kind==='dwell')continue;if(segSegD(sa.a,sa.b,sb.a,sb.b)<d)return true}}return false}
+function zoneHits(P){const m=new Map();for(const s of P.segs){for(const z of ZONES){const lim=z.r+CFG.zbuf,d=s.kind==='dwell'?Math.hypot(s.a.x-z.x,s.a.z-z.z):segD(z,s.a,s.b);if(d<lim-1e-6){if(!m.has(z.id))m.set(z.id,{zone:z.id,zn:z.n,k:z.k||'',where:new Set(),min:Infinity});const h=m.get(z.id);h.where.add(s.kind==='dwell'?'停留點 #'+(s.i+1):'航段 #'+s.i+'→#'+(s.i+1));h.min=Math.min(h.min,d)}}}
+ return[...m.values()].map(h=>({zone:h.zone,zn:h.zn,k:h.k,min:h.min,where:[...h.where]}))}
+
+/* ---------- 水平繞行：可視圖（含安全緩衝的禁航/限制區 + 衝突區域暫時障礙）＋ Dijkstra ---------- */
+const obsAll=extra=>ZONES.map(z=>({x:z.x,z:z.z,r:z.r+CFG.zbuf,id:z.id,hard:1})).concat(extra||[]);
+function visPath(A,B,obs){const O=[];for(const o of obs){const ia=Math.hypot(A.x-o.x,A.z-o.z)<o.r-1e-6,ib=Math.hypot(B.x-o.x,B.z-o.z)<o.r-1e-6;if(ia||ib){if(o.hard)return null;continue}O.push(o)}
+ const vis=(p,q)=>O.every(o=>segD(o,p,q)>=o.r-1e-6);if(vis(A,B))return[];
+ const N=16,nodes=[A,B];for(const o of O){const R=o.r*1.03/Math.cos(Math.PI/N);for(let k=0;k<N;k++){const th=2*Math.PI*k/N,p={x:o.x+R*Math.cos(th),z:o.z+R*Math.sin(th)};
+  if(O.some(q=>Math.hypot(p.x-q.x,p.z-q.z)<q.r-1e-6)||Math.abs(p.x)>CFG.bound*1.3||Math.abs(p.z)>CFG.bound*1.3)continue;nodes.push(p)}}
+ const n=nodes.length,dist=Array(n).fill(Infinity),prev=Array(n).fill(-1),done=Array(n).fill(0);dist[0]=0;
+ for(let it=0;it<n;it++){let u=-1;for(let i=0;i<n;i++)if(!done[i]&&(u<0||dist[i]<dist[u]))u=i;if(u<0||dist[u]===Infinity)break;done[u]=1;if(u===1)break;
+  for(let v=0;v<n;v++)if(!done[v]&&vis(nodes[u],nodes[v])){const d=dist[u]+Math.hypot(nodes[u].x-nodes[v].x,nodes[u].z-nodes[v].z);if(d<dist[v]){dist[v]=d;prev[v]=u}}}
+ if(dist[1]===Infinity)return null;const path=[];for(let v=prev[1];v>0;v=prev[v])path.unshift(nodes[v]);return path}
+function routeThrough(base,extra,cz){const obs=obsAll(extra),out=[];let n=0;
+ for(let i=0;i<base.length;i++){out.push({...base[i]});if(i===base.length-1)break;const p=wxz(base[i]),q=wxz(base[i+1]),path=visPath(p,q,obs);if(path===null)return null;
+  const alt=air(base[i])?+base[i].alt:air(base[i+1])?+base[i+1].alt:cz;
+  path.forEach(pp=>{const l=LL(pp.x,pp.z);out.push({id:'A'+String(++n).padStart(2,'0'),name:'AUTO-'+n,type:'WAYPOINT',lat:l.lat,lon:l.lon,alt:Math.round(alt),dwell:0,note:'自動繞行點',lock:0,auto:1})})}
+ return out}
+
+/* ---------- 單一候選方案的完整硬性限制評估 ---------- */
+function ctxOf(excl,extra){const L=[];for(const o of S.apps){if(o.id===excl||!ACTIVE.includes(o.status))continue;L.push({id:o.id,status:o.status,plan:planOf(o)});
+  if(o.pend&&o.ucs==='PENDING CONFIRMATION'){const pw=o.pend.wps||o.wps;L.push({id:o.id,status:o.status,tent:1,plan:computePlan(pw,o.pend.start,o.pend.cz||cruiseOfW(pw,o.alt))})}}
+ return L.concat(extra||[])}
+function evalCand(a,wps,start,ctx,o){o=o||{};const cz=o.cz!=null?o.cz:cruiseOfW(wps,a.alt),plan=computePlan(wps,start,cz),
+ E={plan,start,end:plan.landing,wps,cz,zone:zoneHits(plan),pz:[],altBad:[],conf:[],adv:[],dup:[],capN:0,capL:0,capOK:true,startOK:start>=now()-MIN,sane:wps.length>=2&&plan.pts.every(p=>isFinite(p.x+p.z))&&plan.landing>start};
+ wps.forEach((w,i)=>{const p=wxz(w);for(const z of ZONES)if(Math.hypot(p.x-z.x,p.z-z.z)<z.r+CFG.zbuf-1e-6)E.pz.push({i,name:w.name,type:w.type,zone:z.id})});
+ const alts=wps.filter(air).map(w=>+w.alt);if(!alts.length)alts.push(cz);
+ for(const al of alts){if(al<S.set.minAlt||al>S.set.maxAlt)E.altBad.push({alt:al,why:'超出允許高度 '+S.set.minAlt+'–'+S.set.maxAlt+'m'});else if(!layerOpen(al))E.altBad.push({alt:al,why:'不在任何開放高度層內'})}
+ for(const c of ctx){const w=pairConf(plan,c.plan,CFG.hsep,CFG.vsep);if(w.length)E.conf.push({id:c.id,status:c.status,tent:!!c.tent,win:w});else if(pairConf(plan,c.plan,CFG.hsep*CFG.advK,CFG.vsep*CFG.advK).length)E.adv.push({id:c.id})}
+ E.dup=S.apps.filter(x=>x.id!==a.id&&x.drone===a.drone&&ACTIVE.includes(x.status)&&x.start<E.end&&start<x.end).map(x=>x.id);
+ E.capN=occ(start,E.end,a.id,a.drone);E.capL=Math.min(limitAt(start),limitAt(E.end));E.capOK=E.capN<E.capL;
+ E.feasible=E.sane&&!E.zone.length&&!E.pz.length&&!E.altBad.length&&!E.conf.length&&!E.dup.length&&E.capOK&&E.startOK;return E}
+const nv=E=>(E.sane?0:1)+E.zone.length+E.pz.length+E.altBad.length+E.conf.length+E.dup.length+(E.capOK?0:1)+(E.startOK?0:1);
+function viol(E){const L=[];if(!E.sane)L.push('航線資料不合法');E.pz.forEach(p=>L.push(WT[p.type][0]+'「'+p.name+'」位於 '+p.zone+'（含 '+CFG.zbuf+'m 緩衝）'));
+ E.zone.forEach(z=>L.push('航線進入 '+z.zone+' '+z.zn+'：'+z.where.join('、')+'（最近 '+Math.max(0,z.min).toFixed(0)+'m）'));
+ E.altBad.forEach(b=>L.push('高度 '+b.alt+'m '+b.why));
+ E.conf.forEach(c=>L.push('與 '+c.id+(c.tent?'（建議時間）':'')+' 衝突 '+hh(c.win[0].t0)+'–'+hh(c.win[c.win.length-1].t1)+'（水平<'+CFG.hsep+'m 且垂直<'+CFG.vsep+'m）'));
+ E.dup.forEach(d=>L.push('同機號與 '+d+' 時段重疊'));if(!E.capOK)L.push('空域容量 '+E.capN+'/'+E.capL+' 已滿');if(!E.startOK)L.push('起飛時間已過');return L}
+
+/* ---------- 方案搜尋：A 高度、B 水平繞行、C 時間/中停、D 混合 ---------- */
+const setAlt=(w,alt)=>w.map(p=>air(p)&&!p.lock?{...p,alt}:{...p});
+const addDwell=(w,ex)=>w.map(p=>p.type==='STOPOVER'?{...p,dwell:p.dwell+ex}:{...p});
+function detour(a,base,start,ctx,cz,maxIt){let extra=[],best=null;
+ for(let it=0;it<=(maxIt==null?CFG.detIter:maxIt);it++){const w=routeThrough(base,extra,cz);if(!w)return{wps:null,E:null,fail:'ZONE'};
+  const E=evalCand(a,w,start,ctx,{cz});if(!best||nv(E)<nv(best.E))best={wps:w,E};if(E.feasible)return{wps:w,E};
+  const add=[];for(const c of E.conf)for(const win of c.win){if(!extra.some(e=>Math.hypot(e.x-win.x,e.z-win.z)<CFG.hsep*.8)&&!add.some(e=>Math.hypot(e.x-win.x,e.z-win.z)<CFG.hsep*.8))add.push({x:win.x,z:win.z,r:CFG.hsep*1.6,hard:0,id:'C'})}
+  if(!add.length)break;extra=extra.concat(add)}
+ return best||{wps:null,E:null}}
+function optimize(a,o){o=o||{};const ctx=o.ctx||ctxOf(a.id),t0=Math.max(a.start,Math.ceil((now()-MIN)/MIN)*MIN>a.start?a.start:a.start),base=a.wps.filter(w=>!w.auto).map(w=>({...w})),cur=cruiseOf(a),
+ hasStop=base.some(w=>w.type==='STOPOVER'),L=layerAlts(),res={flight:a.id,cands:[],rec:null,none:false,reasons:[],ctxN:ctx.length};
+ const mkc=(key,label,wps,start,cz,mods,E)=>{E.cost=E.plan.total/1e3+Math.max(0,(start-a.start)/1e3)+E.plan.altChanges*CFG.wAlt+E.adv.length*CFG.wAdv+mods.length*CFG.wMod;return{key,label,wps,start,cz,mods,E,feasible:E.feasible,shift:Math.round((start-a.start)/MIN),layer:layerOf(cz)}};
+ const better=(x,y)=>!y||(x.feasible&&!y.feasible)||(x.feasible===y.feasible&&(x.feasible?x.E.cost<y.E.cost-1e-9:nv(x.E)<nv(y.E)));
+ res.orig=mkc('O','原申請（不調整）',a.wps.map(w=>({...w})),a.start,cur,[],evalCand(a,a.wps,a.start,ctx));
+ /* A：維持水平航路與時間，只改高度層 */
+ let A=null;for(const l of L){const w=setAlt(a.wps,l.alt),c=mkc('A','方案 A：原航路，調整高度層',w,a.start,l.alt,l.alt!==cur?['高度']:[],evalCand(a,w,a.start,ctx,{cz:l.alt}));if(better(c,A)||(c.feasible&&A&&A.feasible&&Math.abs(c.E.cost-A.E.cost)<1e-9&&Math.abs(l.alt-cur)<Math.abs(A.cz-cur)))A=c}
+ if(!A)A=mkc('A','方案 A：原航路，調整高度層',a.wps.map(w=>({...w})),a.start,cur,[],res.orig.E);res.cands.push(A);
+ /* B：維持時間與原高度，水平繞行（禁航/限制區＋其他航班衝突區域） */
+ const dB=detour(a,base,a.start,ctx,cur);let B;if(dB.wps)B=mkc('B','方案 B：水平繞行',dB.wps,a.start,cur,['航路'],dB.E);else{B=mkc('B','方案 B：水平繞行',a.wps.map(w=>({...w})),a.start,cur,[],res.orig.E);B.feasible=false;B.noRoute=true}res.cands.push(B);
+ /* C：維持航路與高度，調整起飛時間（與中停時間） */
+ let C=null;const exs=hasStop?[0,5,10,15,20,30]:[0];
+ for(let sh=CFG.step;sh<=CFG.maxShift;sh+=CFG.step)for(const ex of exs){const w=addDwell(a.wps,ex),c=mkc('C','方案 C：調整起飛時間'+(ex?'＋延長中停':''),w,a.start+sh*MIN,cur,['時間'].concat(ex?['中停']:[]),evalCand(a,w,a.start+sh*MIN,ctx));c.dwellAdd=ex;if(better(c,C))C=c}
+ if(!C)C=mkc('C','方案 C：調整起飛時間',a.wps.map(w=>({...w})),a.start,cur,[],res.orig.E);res.cands.push(C);
+ /* D：高度＋水平＋時間混合 */
+ let D=null;const zOK=!!routeThrough(base,[],cur);const routes={};
+ for(let sh=0;sh<=CFG.maxShift;sh+=CFG.step){const s=a.start+sh*MIN;
+  for(const lay of [{alt:cur,id:'orig'}].concat(L.filter(l=>l.alt!==cur))){const w0=setAlt(base,lay.alt);
+   for(const rm of ['orig','detour']){const mods=[];if(lay.alt!==cur)mods.push('高度');if(rm==='detour')mods.push('航路');if(sh>0)mods.push('時間');if(mods.length<2)continue;
+    let w,E;if(rm==='orig'){w=a.wps.some(p=>p.auto)?setAlt(a.wps,lay.alt):w0;E=evalCand(a,w,s,ctx,{cz:lay.alt})}else{if(!zOK)continue;const d=detour(a,w0,s,ctx,lay.alt,2);if(!d.wps)continue;w=d.wps;E=d.E}
+    const c=mkc('D','方案 D：高度＋水平＋時間混合',w,s,lay.alt,mods,E);if(better(c,D))D=c}}}
+ if(!D)D=mkc('D','方案 D：高度＋水平＋時間混合',a.wps.map(w=>({...w})),a.start,cur,[],res.orig.E);res.cands.push(D);
+ const all=[res.orig].concat(res.cands),feas=all.filter(c=>c.feasible);
+ if(feas.length){res.rec=feas.reduce((b,c)=>c.E.cost<b.E.cost-1e-9?c:b)}else{res.none=true;
+  res.reasons=viol(res.orig.E);res.cands.forEach(c=>{if(c.noRoute)res.reasons.push(c.label+'：必經航點位於禁航/限制區，無法繞行');else if(!c.feasible)res.reasons.push(c.label+'：仍有 '+nv(c.E)+' 項硬性限制未通過'+(c.key==='C'?'（搜尋範圍 +'+CFG.maxShift+' 分鐘）':''))})}
+ return res}
+function feasibleSlots(a,n){const ctx=ctxOf(a.id),out=[];for(let sh=CFG.step;sh<=CFG.maxShift&&out.length<n;sh+=CFG.step){const E=evalCand(a,a.wps,a.start+sh*MIN,ctx);if(E.feasible)out.push(a.start+sh*MIN)}return out}
+
+/* ---------- 多機協調：全網路成對衝突、受影響航班重新檢查 ---------- */
+function activeFlights(scope){return S.apps.filter(a=>scope==='APPROVED'?a.status==='APPROVED':ACTIVE.includes(a.status))}
+function confPairs(){const F=activeFlights(),M=new Map();for(let i=0;i<F.length;i++)for(let j=i+1;j<F.length;j++){const w=pairConf(planOf(F[i]),planOf(F[j]),CFG.hsep,CFG.vsep);if(w.length)M.set(F[i].id+'|'+F[j].id,w)}return M}
+function recheckAll(trigger,before,why){const F=activeFlights(),after=confPairs(),rows=[],bk=before?new Set(before.keys()):new Set(),ak=new Set(after.keys());
+ const added=[...ak].filter(k=>!bk.has(k)),gone=[...bk].filter(k=>!ak.has(k)),aff=new Set([trigger]);added.concat(gone).forEach(k=>k.split('|').forEach(i=>aff.add(i)));
+ for(const f of F){const E=evalCand(f,f.wps,f.start,ctxOf(f.id));rows.push({id:f.id,status:f.status,ok:E.feasible,conf:E.conf.map(c=>c.id),viol:viol(E)})}
+ const log={t:now(),trigger,why:why||'',checked:F.map(f=>f.id),affected:[...aff].filter(i=>F.some(f=>f.id===i)||i===trigger),newConf:added,resolved:gone,conflicts:ak.size,src:'MANUAL'};
+ (S.clog=S.clog||[]).push(log);if(S.clog.length>100)S.clog.splice(0,S.clog.length-100);return{log,rows}}
+function optimizeAll(){const F=S.apps.filter(a=>OPENW.includes(a.status)).sort((a,b)=>a.submitted-b.submitted),fixed=S.apps.filter(a=>a.status==='APPROVED').map(a=>({id:a.id,status:a.status,plan:planOf(a)})),over=[],out=[];
+ for(const a of F){const ctx=fixed.concat(over),r=optimize(a,{ctx});out.push(r);if(r.rec)over.push({id:a.id,status:a.status,plan:r.rec.E.plan})}
+ return out}
+
+/* ---------- 權限與航點操作（塔台 / 使用者端共用；每次修改都重新計算整條航路） ---------- */
+function canEdit(role,a){if(!a||['COMPLETED','REJECTED','CANCELLED'].includes(a.status))return false;return role==='TOWER'?true:['SUBMITTED','NEEDS_REVISION'].includes(a.status)}
+function wpErr(w){if(!WT[w.type])return'航點類型不合法';
+ if(w.type==='TAKEOFF'||w.type==='LANDING')return PADS[w.pad]?'':'起降點必須是場站 P0–P5';
+ if(!String(w.name||'').trim())return'名稱不可空白';
+ const la=+w.lat,lo=+w.lon;if(w.lat===''||w.lon===''||w.lat==null||w.lon==null||!isFinite(la)||!isFinite(lo)||Math.abs(la)>90||Math.abs(lo)>180)return'經緯度不合法';
+ const p=XZ(la,lo);if(Math.abs(p.x)>CFG.bound||Math.abs(p.z)>CFG.bound)return'超出模擬空域範圍（±'+CFG.bound+' m）';
+ const z=ZONES.find(z=>Math.hypot(p.x-z.x,p.z-z.z)<z.r+CFG.zbuf-1e-6);if(z)return WT[w.type][0]+'位於 '+z.id+' '+z.n+'（含 '+CFG.zbuf+'m 緩衝），系統拒絕';
+ if(air(w)&&!(+w.alt>=S.set.minAlt&&+w.alt<=S.set.maxAlt))return'高度需介於 '+S.set.minAlt+'–'+S.set.maxAlt+' m';
+ const dw=+w.dwell;if(!(dw>=0&&dw<=600))return'停留時間需介於 0–600 分鐘';if(w.type==='STOPOVER'&&!(dw>0))return'中停點必須設定停留時間（>0 分鐘）';return''}
+function invalidatePend(a,why){if(!a.pend)return;const r=a.adj.find(x=>x.n===a.pend.n);if(r&&r.status==='PENDING CONFIRMATION'){r.status='CANCELLED';r.cancelBy='TOWER';r.userNote=why}a.pend=null;a.ucs='CANCELLED'}
+function wpEdit(a,role,fn,act,note){if(!canEdit(role,a))return'此狀態或權限不允許修改航點（'+(role==='TOWER'?'塔台':'使用者')+'／'+AST[a.status][0]+'）';
+ const nw=fn(clone(a.wps));if(typeof nw==='string')return nw;
+ if(nw[0].type!=='TAKEOFF'||nw[nw.length-1].type!=='LANDING'||nw.slice(1,-1).some(w=>w.type==='TAKEOFF'||w.type==='LANDING'))return'起飛點必須是第一點、降落點必須是最後一點';
+ nw.forEach(w=>{w.lat=+w.lat;w.lon=+w.lon;w.alt=+w.alt||0;w.dwell=+w.dwell||0});a.wps=nw;if(a.pend)invalidatePend(a,'航點已修改，原起飛時間建議作廢');recompute(a);
+ if(role==='USER'){a.ver++;a.status='SUBMITTED';a.note=''}else if(a.status==='APPROVED'){a.status='REVIEWING';note+='（已核准航班修改航點，核准作廢，需重新審核）'}
+ a.hist.push({t:now(),who:role==='TOWER'?TOWER_WHO:a.op,act,note,src:'MANUAL'});saveS();bridgeOut(a);bridgeAir();return''}
+const WP={
+ add(a,role,w,idx){return wpEdit(a,role,L=>{w={...w,id:nextWid(a),auto:0,lock:w.lock?1:0};if(w.type==='STOPOVER')w.alt=0;const e=wpErr(w);if(e)return e;
+   const i=idx==null||idx<1||idx>L.length-1?L.length-1:idx;L.splice(i,0,w);return L},'WP_ADD','新增'+WT[w.type][0]+'「'+w.name+'」')},
+ del(a,role,i){const w=a.wps[i];if(!w)return'航點不存在';if(w.type==='TAKEOFF'||w.type==='LANDING')return'起飛點與降落點不可刪除';return wpEdit(a,role,L=>{L.splice(i,1);return L},'WP_DEL','刪除'+WT[w.type][0]+'「'+w.name+'」')},
+ upd(a,role,i,patch){const w=a.wps[i];if(!w)return'航點不存在';return wpEdit(a,role,L=>{const n={...L[i],...patch,auto:0};if(n.type==='STOPOVER')n.alt=0;if(n.type==='TAKEOFF'||n.type==='LANDING'){const l=LL(PADS[n.pad]?PADS[n.pad].x:0,PADS[n.pad]?PADS[n.pad].z:0);n.lat=l.lat;n.lon=l.lon;n.alt=0;n.dwell=0}
+   if(L[i].type!==n.type&&(L[i].type==='TAKEOFF'||L[i].type==='LANDING'||n.type==='TAKEOFF'||n.type==='LANDING'))return'起飛點／降落點不可變更類型';const e=wpErr(n);if(e)return e;L[i]=n;return L},'WP_EDIT','修改'+WT[w.type][0]+'「'+w.name+'」')},
+ move(a,role,i,d){const j=i+d;if(i<1||j<1||i>a.wps.length-2||j>a.wps.length-2)return'僅中間航點可調整順序（起飛點固定第一、降落點固定最後）';return wpEdit(a,role,L=>{[L[i],L[j]]=[L[j],L[i]];return L},'WP_MOVE','調整順序：「'+a.wps[i].name+'」'+(d<0?'上移':'下移'))},
+ clearAuto(a,role){return wpEdit(a,role,L=>L.filter(w=>!w.auto),'WP_AUTO_CLEAR','移除自動繞行點')}};
+function setPads(a,f,t){a.wps[0]={...a.wps[0],pad:f,name:PADS[f].n};a.wps[a.wps.length-1]={...a.wps[a.wps.length-1],pad:t,name:PADS[t].n};const L=x=>LL(PADS[x].x,PADS[x].z);Object.assign(a.wps[0],L(f));Object.assign(a.wps[a.wps.length-1],L(t));recompute(a)}
+const setEnds=q=>recompute(q);
+
+/* ---------- 塔台起飛時段調整（原始時間保留；建議時間需使用者確認才成為正式排程） ---------- */
+function previewAdjust(a,newStart,extra){const wps=extra&&extra.wps||a.wps,cz=extra&&extra.cz||cruiseOfW(wps,a.alt),ctx=ctxOf(a.id),E=evalCand(a,wps,newStart,ctx,{cz}),P0=planOf(a);
+ const lay=new Map();E.plan.segs.forEach(s=>{if(s.kind==='fly'&&s.a.alt<=.5&&s.b.alt<=.5)return;const al=Math.max(s.a.alt,s.b.alt),l=layerOf(al)||'—';lay.set(l,(lay.get(l)||0)+(s.t1-s.t0))});
+ return{E,P0,P1:E.plan,shift:newStart-a.start,affected:E.conf.map(c=>c.id),layers:[...lay.entries()]}}
+function publishAdjust(a,newStart,reason,note,extra){newStart=pt(newStart);if(newStart==null)return{ok:false,reasons:['時間格式不合法']};if(!ADJ_REASONS.includes(reason))return{ok:false,reasons:['請選擇調整原因']};
+ if(!extra&&newStart===a.start)return{ok:false,reasons:['新時間與目前排程相同']};if(['COMPLETED','REJECTED','CANCELLED'].includes(a.status))return{ok:false,reasons:['此狀態不可調整起飛時間']};
+ const pv=previewAdjust(a,newStart,extra),E=pv.E;if(!E.feasible)return{ok:false,reasons:viol(E),preview:pv};
+ const before=confPairs();if(a.pend)invalidatePend(a,'被新的調整建議取代');
+ const n=Math.max(0,...a.adj.map(r=>r.n))+1,rec=normAdj({n,orig:a.orig.start,prev:a.start,start:newStart,end:E.end,t:now(),reason,note,by:TOWER_WHO,status:'PENDING CONFIRMATION',src:'MANUAL',amend:!!extra,
+  eta:E.plan.pts.map(p=>({id:p.id,name:p.name,type:p.type,arr:p.arr,dep:p.dep})),landingOld:planOf(a).landing});
+ a.adj.push(rec);a.pend={n,start:newStart,end:E.end,wps:extra&&extra.wps?clone(extra.wps):null,cz:extra&&extra.cz||0};a.ucs='PENDING CONFIRMATION';
+ a.hist.push({t:now(),who:TOWER_WHO,act:'ADJUST_SLOT',note:'建議起飛 '+fdt(newStart)+'（原始 '+fdt(a.orig.start)+'）：'+reason+(note?'；'+note:'')+'；待使用者確認',src:'MANUAL'});
+ const rc=recheckAll(a.id,before,'塔台建議調整起飛時間（待確認，已預留兩個時段）');saveS();bridgeOut(a);bridgeAir();return{ok:true,rec,preview:pv,recheck:rc}}
+function userReply(a,n,status,note,via){const r=a.adj.find(x=>x.n===n);if(!r||r.status!=='PENDING CONFIRMATION')return false;if(!['ACCEPTED','DISPUTED','CANCELLED'].includes(status))return false;
+ const before=confPairs();r.userT=now();r.userNote=String(note||'').slice(0,300);r.status=status;a.ucs=status;r.ctx=via||'USER_PORTAL_SIM';let msg='';
+ if(status==='ACCEPTED'){a.start=r.start;if(a.pend&&a.pend.wps){a.wps=clone(a.pend.wps);if(a.pend.cz)a.alt=a.pend.cz}a.pend=null;recompute(a);
+  const E=evalCand(a,a.wps,a.start,ctxOf(a.id));msg='使用者確認新起飛時間 '+fdt(a.start);if(!E.feasible&&a.status==='APPROVED'){a.status='REVIEWING';msg+='；確認後重新檢查未通過，退回審核中（'+viol(E).join('、')+'）'}}
+ else if(status==='DISPUTED'){a.pend=null;msg='使用者提出異議：'+r.userNote}
+ else{a.pend=null;r.cancelBy='USER';if(r.userNote==='__FLIGHT__'){}msg='使用者取消';}
+ a.hist.push({t:now(),who:a.op,act:'USER_'+status,note:msg,src:'MANUAL'});recheckAll(a.id,before,'使用者回覆：'+status);saveS();bridgeOut(a);bridgeAir();return true}
+function withdrawAdjust(a){if(!a.pend)return false;const r=a.adj.find(x=>x.n===a.pend.n);if(r){r.status='CANCELLED';r.cancelBy='TOWER';r.userNote='塔台撤回建議'}a.pend=null;a.ucs='CANCELLED';a.hist.push({t:now(),who:TOWER_WHO,act:'ADJUST_WITHDRAW',note:'撤回起飛時間建議',src:'MANUAL'});recheckAll(a.id,null,'塔台撤回建議');saveS();bridgeOut(a);return true}
+const disputes=()=>S.apps.flatMap(a=>a.adj.filter(r=>r.status==='DISPUTED').map(r=>({a,r})));
+const pendings=()=>S.apps.filter(a=>a.pend&&a.ucs==='PENDING CONFIRMATION');
+const adjOut=a=>({ucs:a.ucs,pend:a.pend?{n:a.pend.n,start:a.pend.start,end:a.pend.end}:null,last:a.adj.length?(r=>({n:r.n,orig:r.orig,start:r.start,reason:r.reason,note:r.note,status:r.status}))(a.adj[a.adj.length-1]):null,wps:a.wps.map(w=>({id:w.id,type:w.type,name:w.name,lat:w.lat,lon:w.lon,alt:w.alt,dwell:w.dwell}))});
+/* 飛手端回覆協定：飛手端寫入 b.m[id].ureply={n,status,note,t}；塔台端在 bridgeIn 時套用（僅同瀏覽器同源） */
+function bridgeUser(b){let c=0;for(const[id,e]of Object.entries(b.m)){const u=e&&e.ureply,a=u&&S.apps.find(x=>x.id===id);if(!a||!u.n||u.done)continue;if(userReply(a,+u.n,u.status,u.note,'PILOT_BRIDGE')){u.done=1;c++}}if(c)BR.write(b);return c}
+
+/* ---------- 套用最佳化方案 ---------- */
+function reasonFor(res){const E=res.orig.E;return E.zone.length||E.pz.length?ADJ_REASONS[3]:E.conf.length?(res.rec&&res.rec.mods.includes('高度')?ADJ_REASONS[2]:ADJ_REASONS[1]):!E.capOK?ADJ_REASONS[0]:ADJ_REASONS[4]}
+function applyCand(a,c,res){const hasShift=c.start!==a.start;
+ const mkRec=()=>({n:a.opt.length+1,t:now(),by:TOWER_WHO,src:'MANUAL',plan:c.key,label:c.label,mods:c.mods,before:{start:a.start,end:a.end,alt:a.alt,wps:a.wps.map(w=>w.name+(w.auto?'(AUTO)':'')),dist:Math.round(planOf(a).dist),total:planOf(a).total},
+  after:{start:c.start,end:c.E.end,alt:c.cz,wps:c.wps.map(w=>w.name+(w.auto?'(AUTO)':'')),dist:Math.round(c.E.plan.dist),total:c.E.plan.total},cost:Math.round(c.E.cost),timePending:hasShift});
+ if(hasShift){const r=publishAdjust(a,c.start,reasonFor(res),'OPTIMIZER 方案 '+c.key+'：'+c.mods.join('＋'),{wps:c.wps,cz:c.cz});if(!r.ok)return r;a.opt.push(mkRec());saveS();return r}
+ const before=confPairs();a.wps=c.wps.map(w=>({...w}));a.alt=c.cz;recompute(a);if(a.pend)invalidatePend(a,'航路已由最佳化調整');
+ if(a.status==='APPROVED'){a.status='REVIEWING';a.note='最佳化調整航路／高度，需重新審核'}a.opt.push(mkRec());a.hist.push({t:now(),who:TOWER_WHO,act:'OPTIMIZE_'+c.key,note:c.label+'（'+c.mods.join('＋')+'）',src:'MANUAL'});
+ const rc=recheckAll(a.id,before,'套用最佳化方案 '+c.key);saveS();bridgeOut(a);bridgeAir();return{ok:true,recheck:rc}}
+
+/* ---------- 申請檢查（取代原本只看起降直線的檢查；改為整條四維航跡） ---------- */
+function check(q){const s=S.set,R=[],ctx=ctxOf(q.id),E=evalCand(q,q.wps,q.start,ctx),P=E.plan,oth=ctx.filter(c=>!c.tent),idl=l=>l.map(o=>o.id).join('、');
+ const valid=PADS[q.from]&&PADS[q.to]&&q.from!==q.to&&q.start>0&&E.sane&&Number.isFinite(q.alt);R.push(['資料有效性',!!valid,valid?'時間、起降點、航點格式正確（共 '+q.wps.length+' 個航點）':'時間或航線資料不合法']);if(!valid)return R;
+ const zb=E.zone.length||E.pz.length;R.push(['限制區交會（整段航線＋中停點）',!zb,zb?viol({...E,altBad:[],conf:[],dup:[],capOK:true,startOK:true,sane:true}).join('；'):'整段航線與所有停留點皆未進入禁航/限制區（含 '+CFG.zbuf+'m 緩衝）']);
+ const sp=oth.filter(c=>spatialNear(P,c.plan,CFG.hsep)),tm=oth.filter(c=>c.plan.start<E.end&&P.start<c.plan.landing);
+ R.push(['空間交會（資訊）',null,sp.length?'與 '+idl(sp)+' 航線水平距離<'+CFG.hsep+'m 或相交':'無']);R.push(['時間重疊（資訊）',null,tm.length?'與 '+idl(tm)+' 時段重疊':'無']);
+ const ca=E.conf.filter(c=>c.status==='APPROVED'&&!c.tent),cp=E.conf.filter(c=>!(c.status==='APPROVED'&&!c.tent));
+ R.push(['四維排程衝突（水平<'+CFG.hsep+'m 且 垂直<'+CFG.vsep+'m 且 同時）',!ca.length,ca.length?ca.map(c=>c.id+' '+hh(c.win[0].t0)+'–'+hh(c.win[c.win.length-1].t1)+' @'+Math.round(c.win[0].alt)+'m').join('；'):'與已核准航班無衝突（逐段精確計算）']);
+ R.push(['審核中航班潛在衝突（資訊）',null,cp.length?cp.map(c=>c.id+(c.tent?'（建議時間）':'')).join('、')+' — 核准順序先到先得，請至「空域最佳化」協調':'無']);
+ R.push(['同機重複排程',!E.dup.length,E.dup.length?q.drone+' 與 '+E.dup.join('、')+' 重疊':'無']);
+ const lv=S.T.filter(t=>t.src==='LIVE'&&!t.ground),fresh=lv.filter(t=>!t.bad),stale=lv.filter(t=>t.bad),near=fresh.filter(t=>q.start<now()+3e5&&P.segs.some(g=>g.kind==='fly'&&segD(t,g.a,g.b)<60)&&Math.abs(t.alt-P.cruise)<40);
+ R.push(['即時遙測衝突',!near.length&&!lv.some(t=>t.id===q.drone),near.length?'與 '+near.map(t=>t.id).join('、')+' 即時位置過近':lv.some(t=>t.id===q.drone)?q.drone+' 目前飛行中':stale.length?'有 '+stale.length+' 筆遙測過期（STALE），建議重新檢查':'無有效即時遙測衝突']);
+ R.push(['空域容量（僅真實資料；含中停期間占用）',E.capOK,'同時預估 '+E.capN+' 架 / 上限 '+E.capL+'（排程＋實際遙測，機號去重；模擬不計入；占用時間 '+fdt(q.start)+'–'+hh(E.end)+'）']);
+ R.push(['高度限制／高度層',!E.altBad.length,E.altBad.length?E.altBad.map(b=>b.alt+'m '+b.why).join('；'):'巡航 '+P.cruise+'m（'+(layerOf(P.cruise)||'—')+'），允許 '+s.minAlt+'–'+s.maxAlt+'m 且位於開放高度層']);
+ const sv=P.pts.filter(p=>p.type==='STOPOVER');if(sv.length)R.push(['中停占用（資訊）',null,sv.map(p=>p.name+' '+hh(p.arr)+'–'+hh(p.dep)).join('；')+'：中停期間持續計入空域占用']);
+ R.push(['起飛時間',E.startOK,E.startOK?'有效':'起飛時間已過']);return R}
+const slots=q=>feasibleSlots(q,4).map(hh);
+
+/* ---------- 2D 預覽（俯視）：整條航線、航點圖示與編號 ---------- */
+function svgPrev(q){const X=x=>x*.1+100,Y=z=>100-z*.1,oth=S.apps.filter(o=>o.id!==q.id&&ACTIVE.includes(o.status));
+ const poly=g=>g.map(p=>X(p.x).toFixed(1)+','+Y(p.z).toFixed(1)).join(' ');
+ const ic=(p,i)=>{const t=WT[p.type],x=X(p.x),y=Y(p.z),c=t[1];const sh=p.type==='TAKEOFF'?`<polygon points="${x},${y-4} ${x-3.5},${y+3} ${x+3.5},${y+3}" fill="${c}"/>`:p.type==='LANDING'?`<polygon points="${x},${y+4} ${x-3.5},${y-3} ${x+3.5},${y-3}" fill="${c}"/>`:p.type==='STOPOVER'?`<rect x="${x-3}" y="${y-3}" width="6" height="6" fill="${c}"/>`:p.type==='MISSION'?`<polygon points="${x},${y-4} ${x+4},${y} ${x},${y+4} ${x-4},${y}" fill="${c}"/>`:`<circle cx="${x}" cy="${y}" r="2.6" fill="${c}"/>`;
+  return sh+`<text x="${x+5}" y="${y-4}" fill="#E8F1FB" font-size="6">${i+1}</text>`};
+ const P=planOf(q);
+ return`<svg viewBox="0 0 200 200" style="width:100%;max-width:300px;background:#060D18;border:1px solid var(--ln)">${ZONES.map(z=>`<circle cx="${X(z.x)}" cy="${Y(z.z)}" r="${z.r*.1}" fill="rgba(255,104,119,.18)" stroke="#FF6877"/><text x="${X(z.x)}" y="${Y(z.z)}" fill="#FF6877" font-size="6" text-anchor="middle">${z.id}</text>`).join('')}${oth.map(o=>`<polyline points="${poly(planOf(o).geom)}" fill="none" stroke="#F5BD55" stroke-dasharray="3" opacity=".6"/>`).join('')}<polyline points="${poly(P.geom)}" fill="none" stroke="#49B8FF" stroke-width="2"/>${Object.entries(PADS).map(([k,p])=>`<circle cx="${X(p.x)}" cy="${Y(p.z)}" r="1.6" fill="#8FA5BD"/><text x="${X(p.x)+3}" y="${Y(p.z)+8}" fill="#8FA5BD" font-size="5">${k}</text>`).join('')}${P.pts.map(ic).join('')}</svg><p class="note">藍：本申請完整航線（含繞行點）；黃虛線：其他有效航班；紅：禁航/限制區。▲起飛 ●航點 ■中停 ◆任務 ▼降落（俯視，ESTIMATED 航路）</p>`}
+
+/* ---------- 3D 航點圖示 / 預覽航線 ---------- */
+function wpGeo(t){return t==='TAKEOFF'?new THREE.ConeGeometry(2,4,4):t==='LANDING'?new THREE.ConeGeometry(2,4,4).rotateX(Math.PI):t==='STOPOVER'?new THREE.BoxGeometry(3,3,3):t==='MISSION'?new THREE.OctahedronGeometry(2.4):new THREE.SphereGeometry(1.5,10,8)}
+function wpSync(){if(!V.wpg){V.wpg=new THREE.Group();SC.add(V.wpg);V.wpm=[]}V.wpg.visible=!!V.show.wps;
+ const F=S.apps.filter(a=>ACTIVE.includes(a.status)||a.id===S.cur),pv=V.prev,ws=S.wpSel;
+ const sig=F.map(a=>a.id+'.'+a.ver+'.'+a.start+'.'+a.status+'.'+wsig(a.wps)).join(',')+'|'+S.cur+'|'+(ws?ws.app+ws.i:'')+'|'+(pv?pv.sig:'');if(sig===V.wsig)return;V.wsig=sig;
+ V.wpg.children.slice().forEach(c=>{V.wpg.remove(c);disp(c)});V.wpm=[];
+ for(const a of F){const P=planOf(a),sel=a.id===S.cur,col=a.status==='APPROVED'?0xF5BD55:0x49B8FF,op=sel?.95:.45;
+  if(a.status!=='APPROVED'||sel){const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints(P.geom.map(q=>P3(q.x,q.z,q.alt))),new THREE.LineBasicMaterial({color:sel?0xE8F1FB:col,transparent:true,opacity:op}));V.wpg.add(l)}
+  P.pts.forEach((p,i)=>{const t=WT[p.type],m=new THREE.Mesh(wpGeo(p.type),new THREE.MeshBasicMaterial({color:parseInt(t[1].slice(1),16),transparent:true,opacity:p.auto?.55:1}));const pos=P3(p.x,p.z,p.alt);m.position.copy(pos);if(p.type==='TAKEOFF'||p.type==='LANDING')m.position.y+=2;
+   m.scale.setScalar(sel?1.25:.85);m.userData={app:a.id,i};V.wpg.add(m);V.wpm.push(m);
+   if(sel||(ws&&ws.app===a.id&&ws.i===i)){const s=sprite((a.id.replace('APP-','A')+'·'+(i+1)),sel?'#E8F1FB':'#8FA5BD');s.position.set(pos.x,pos.y+5,pos.z);V.wpg.add(s)}
+   if(sel&&p.alt>0){V.wpg.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([P3(p.x,p.z,0),pos]),new THREE.LineBasicMaterial({color:0x49B8FF,transparent:true,opacity:.25})))}
+   if(ws&&ws.app===a.id&&ws.i===i){const r=new THREE.Mesh(new THREE.RingGeometry(3.4,4,24),new THREE.MeshBasicMaterial({color:0xFFFFFF,side:THREE.DoubleSide}));r.position.copy(pos);r.rotation.x=-Math.PI/2;V.wpg.add(r)}})}
+ if(pv&&pv.geom){V.wpg.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pv.geom.map(q=>P3(q.x,q.z,q.alt))),new THREE.LineBasicMaterial({color:0xFFFFFF,transparent:true,opacity:.9})))}}
+function rebuildLayers(){if(!V.layers||typeof THREE==='undefined')return;V.layers.children.slice().forEach(c=>{V.layers.remove(c);disp(c)});
+ layerH().forEach(h=>{const y=h*SY,l=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[-100,-100],[100,-100],[100,100],[-100,100]].map(p=>new THREE.Vector3(p[0],y,p[1]))),new THREE.LineBasicMaterial({color:0x49B8FF,transparent:true,opacity:.22}));V.layers.add(l);const s=sprite(h+'m','#8FA5BD');s.position.set(-104,y,100);V.layers.add(s)})}
+function wpDetail(){const ws=S.wpSel,a=ws&&API.getApplicationById(ws.app);if(!a||!a.wps[ws.i])return'';const w=a.wps[ws.i],P=planOf(a),p=P.pts[ws.i],t=WT[w.type];
+ return`<div class="p" style="border-color:${t[1]}"><h3>${t[2]} ${esc(a.id)} · 航點 #${ws.i+1} ${esc(w.name)} <span class="b est">ESTIMATED</span></h3><div class="row"><span>航點 ID／類型</span><span class="n">${esc(w.id)} · ${t[0]}${w.auto?' · AUTO 繞行點':''}</span></div><div class="row"><span>經緯度</span><span class="n">${(+w.lat).toFixed(5)}, ${(+w.lon).toFixed(5)}</span></div><div class="row"><span>預定高度</span><span class="n">${p.alt} m${w.lock?'（鎖定）':''}</span></div><div class="row"><span>預計抵達</span><span class="n">${fdt(p.arr)}</span></div><div class="row"><span>停留</span><span class="n">${p.dwell>0?p.dwell+' 分（'+hh(p.arr)+'–'+hh(p.dep)+'）':'無'}</span></div><div class="row"><span>任務備註</span><span>${esc(w.note)||'—'}</span></div><div class="row"><span>到此段</span><span class="n">${p.dist?Math.round(p.dist)+' m / '+Math.round(p.time/1e3)+' s':'—'}</span></div><div style="margin-top:6px"><button class="btn" onclick="S.cur='${a.id}';go('plan')">航點管理</button><button class="btn" onclick="S.wpSel=null;V.wsig=null;refresh2()">關閉</button></div></div>`}
+function refresh2(){refresh();if(S.view==='plan'&&$('#wpd'))$('#wpd').innerHTML=wpDetail();if(S.view==='overview'&&S.wpSel){const a=API.getApplicationById(S.wpSel.app),w=a&&a.wps[S.wpSel.i];if(w){const p=planOf(a).pts[S.wpSel.i];toast(a.id+' #'+(S.wpSel.i+1)+' '+w.name+'（'+WT[w.type][0]+'）抵達 '+hh(p.arr)+' 高度 '+p.alt+'m 停留 '+p.dwell+'分')}}}
+function hdrAdj(){const e=$('#adjp');if(!e)return;const p=pendings().length,d=disputes().length;e.textContent='起飛調整 待確認 '+p+' / 異議 '+d;e.className='pill '+(d?'cr':p?'wn':'')}
+
+/* ---------- 共用 UI ---------- */
+function modal(h){const m=$('#mdl');m.innerHTML='<div class="mbox">'+h+'</div>';m.style.display='flex'}
+function closeModal(){const m=$('#mdl');m.style.display='none';m.innerHTML=''}
+const toLI=t=>{const d=new Date(t-new Date(t).getTimezoneOffset()*6e4);return d.toISOString().slice(0,16)};
+const ucsB=u=>({NONE:'<span class="b">—</span>','PENDING CONFIRMATION':'<span class="b wn">PENDING CONFIRMATION</span>',ACCEPTED:'<span class="b ok">ACCEPTED</span>',DISPUTED:'<span class="b cr">DISPUTED</span>',CANCELLED:'<span class="b">CANCELLED</span>'}[u]||u);
+const adjBadge=a=>a.ucs==='NONE'?'<span class="note">—</span>':ucsB(a.ucs);
+const srcTag=s=>`<span class="b ${s==='LIVE'?'ok':s==='ESTIMATED'?'est':s==='SIMULATION'?'sm':'wn'}">${s}</span>`;
+function curFlight(){const a=API.getApplicationById(S.cur)||S.apps[0];if(a)S.cur=a.id;return a}
+function flightBar(a,role){return`<div class="p"><div style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end"><div><label>目前選取航班</label><select onchange="S.cur=this.value;S.wpSel=null;V.wsig=null;go(S.view)">${S.apps.map(x=>`<option value="${x.id}" ${a&&x.id===a.id?'selected':''}>${x.id} · ${esc(x.drone)} · ${x.from}→${x.to} · ${fdt(x.start)} · ${AST[x.status][0]}</option>`).join('')}</select></div><div><button class="btn pri" onclick="openNewFlight('${role||'TOWER'}')">＋新增申請</button></div></div>${a?`<div style="margin-top:6px">${sb(a.status)} ${a.demo?'<span class="b sm">DEMO</span>':''} ${adjBadge(a)} <span class="note">原始起飛 ${fdt(a.orig.start)} · 目前正式排程 ${fdt(a.start)}（第 ${a.ver} 版）</span></div>`:''}</div>`}
+const emptyFlights=t=>`<div class="p"><h3>${t}</h3><p class="note">尚無飛行申請。可「新增申請」、至申請受理中心匯入 JSON，或載入 DEMO 多機情境（DEMO 資料不會保存，重新整理後消失）。</p><button class="btn pri" onclick="openNewFlight('TOWER')">＋新增申請</button><button class="btn" onclick="demoScenario()">載入 DEMO 多機情境</button></div>`;
+
+/* ---------- 航點表格與編輯 ---------- */
+function selWp(id,i){S.cur=id;S.wpSel={app:id,i};V.wsig=null;if(S.view==='plan'||S.view==='user'){go(S.view)}else refresh2()}
+function wpTable(a,role){const P=planOf(a),ed=canEdit(role,a),r="'"+role+"'";
+ return`<div class="tw"><table><tr><th>#</th><th></th><th>ID</th><th>名稱</th><th>類型</th><th>經緯度</th><th>高度</th><th>抵達</th><th>停留</th><th>離開</th><th>距上點</th><th>航段時間</th><th>備註</th><th>操作</th></tr>${a.wps.map((w,i)=>{const p=P.pts[i],t=WT[w.type],mid=i>0&&i<a.wps.length-1;
+ return`<tr class="c ${S.wpSel&&S.wpSel.app===a.id&&S.wpSel.i===i?'sel':''}" onclick="selWp('${a.id}',${i})"><td class="n">${i+1}</td><td style="color:${t[1]}">${t[2]}</td><td class="mono">${esc(w.id)}</td><td>${esc(w.name)}${w.auto?' <span class="b bl">AUTO</span>':''}${w.lock?' 🔒':''}</td><td>${t[0]}</td><td class="n">${(+w.lat).toFixed(5)}, ${(+w.lon).toFixed(5)}</td><td class="n">${p.alt}m</td><td class="n">${hh(p.arr)}</td><td class="n">${p.dwell?p.dwell+'分':'—'}</td><td class="n">${hh(p.dep)}</td><td class="n">${i?Math.round(p.dist)+'m':'—'}</td><td class="n">${i?Math.round(p.time/1e3)+'s':'—'}</td><td class="note">${esc(w.note)}</td><td onclick="event.stopPropagation()" style="white-space:nowrap">${ed?`<button class="a" onclick="openWp('${a.id}',${i},${r})">✎</button>${mid?`<button class="a" onclick="wpAct('move','${a.id}',${i},-1,${r})">↑</button><button class="a" onclick="wpAct('move','${a.id}',${i},1,${r})">↓</button><button class="a" onclick="wpAct('del','${a.id}',${i},0,${r})">✕</button>`:''}`:''}</td></tr>`}).join('')}</table></div>`}
+function wpAct(op,id,i,d,role){const a=API.getApplicationById(id);if(!a)return;const e=op==='del'?WP.del(a,role,i):op==='move'?WP.move(a,role,i,d):WP.clearAuto(a,role);if(e)return toast(e);V.wsig=null;S.wpSel=null;toast('已更新航點，整條航路時間已重新計算');go(S.view)}
+function openWp(id,i,role){const a=API.getApplicationById(id);if(!a)return;const w=i>=0?a.wps[i]:{type:'WAYPOINT',name:'',lat:LAT0.toFixed(5),lon:LON0.toFixed(5),alt:cruiseOf(a),dwell:0,note:'',lock:0},g=w.type==='TAKEOFF'||w.type==='LANDING';
+ const pads=Object.entries(PADS).map(([k,p])=>`<option value="${k}" ${w.pad===k?'selected':''}>${k} ${p.n}</option>`).join('');
+ modal(`<h3>${i<0?'新增航點':'編輯航點 #'+(i+1)} · ${a.id}（${role==='TOWER'?'塔台權限':'使用者權限'}）</h3><div class="g4" style="grid-template-columns:1fr 1fr"><div><label>類型</label><select id="w_ty" ${g?'disabled':''} onchange="wpTy()">${Object.keys(WT).filter(k=>g?k===w.type:k!=='TAKEOFF'&&k!=='LANDING').map(k=>`<option value="${k}" ${w.type===k?'selected':''}>${WT[k][0]}</option>`).join('')}</select></div><div><label>名稱</label><input id="w_nm" maxlength="24" value="${esc(w.name)}"></div>
+ ${g?`<div style="grid-column:1/-1"><label>場站（起飛／降落點僅能使用場站）</label><select id="w_pad">${pads}</select></div>`:`<div><label>緯度</label><input id="w_la" value="${w.lat}"></div><div><label>經度</label><input id="w_lo" value="${w.lon}"></div><div style="grid-column:1/-1"><label>快速填入場站座標</label><select onchange="wpPad(this.value)"><option value="">—</option>${pads}</select></div><div id="w_altb"><label>預定高度 m（${S.set.minAlt}–${S.set.maxAlt}）</label><input id="w_al" type="number" value="${w.alt}"></div><div><label>停留時間（分鐘）</label><input id="w_dw" type="number" min="0" max="600" value="${w.dwell}"></div><div><label><input type="checkbox" id="w_lk" style="width:auto" ${w.lock?'checked':''}> 鎖定高度（最佳化不得更動）</label></div>`}
+ <div style="grid-column:1/-1"><label>任務備註</label><textarea id="w_nt" rows="2">${esc(w.note)}</textarea></div></div><p class="note">中停點：降落至地面停留，期間持續計入空域占用；任務點：空中懸停。位於禁航／限制區（含緩衝）的點會被拒絕。</p><div style="margin-top:8px"><button class="btn pri" onclick="wpSave('${id}',${i},'${role}')">儲存</button><button class="btn" onclick="closeModal()">取消</button></div>`);wpTy()}
+function wpTy(){const t=$('#w_ty'),b=$('#w_altb');if(t&&b)b.style.display=t.value==='STOPOVER'?'none':''}
+function wpPad(k){if(!k)return;const l=LL(PADS[k].x,PADS[k].z);$('#w_la').value=l.lat.toFixed(5);$('#w_lo').value=l.lon.toFixed(5)}
+function wpSave(id,i,role){const a=API.getApplicationById(id),old=i>=0?a.wps[i]:null,g=old&&(old.type==='TAKEOFF'||old.type==='LANDING');let p;
+ if(g)p={name:$('#w_nm').value.trim(),pad:$('#w_pad').value,note:$('#w_nt').value};
+ else p={type:$('#w_ty').value,name:$('#w_nm').value.trim(),lat:$('#w_la').value.trim(),lon:$('#w_lo').value.trim(),alt:+$('#w_al').value||0,dwell:+$('#w_dw').value||0,lock:$('#w_lk').checked?1:0,note:$('#w_nt').value};
+ const e=i<0?WP.add(a,role,p):WP.upd(a,role,i,p);if(e)return toast(e);closeModal();V.wsig=null;toast('航點已儲存，航路與時間已重新計算');go(S.view)}
+function openNewFlight(role){const pads=Object.entries(PADS).map(([k,p])=>`<option value="${k}">${k} ${p.n}</option>`).join('');
+ modal(`<h3>新增飛行申請（${role==='TOWER'?'塔台代建':'使用者端模擬'}）</h3><div class="g4" style="grid-template-columns:1fr 1fr"><div><label>操作人</label><input id="n_op" value="${role==='TOWER'?'塔台代建':'測試使用者'}"></div><div><label>機號</label><input id="n_dr" value="UAS-${String(S.apps.length+1).padStart(3,'0')}"></div><div><label>起飛場站</label><select id="n_f">${pads}</select></div><div><label>降落場站</label><select id="n_t">${pads.replace('value="P0"','value="P0" selected')}</select></div><div><label>預定起飛</label><input id="n_s" type="datetime-local" value="${toLI(Math.ceil((now()+36e5)/9e5)*9e5)}"></div><div><label>巡航高度 m</label><input id="n_a" type="number" value="75"></div><div style="grid-column:1/-1"><label>任務名稱</label><input id="n_n" value="新任務"></div></div><p class="note">建立後可在「航點管理」加入航點、中停點與任務點。</p><div style="margin-top:8px"><button class="btn pri" onclick="newFlight('${role}')">建立</button><button class="btn" onclick="closeModal()">取消</button></div>`)}
+function newFlight(role){const o={op:$('#n_op').value||'未具名',acct:role==='TOWER'?'tower':'user',drone:$('#n_dr').value.trim(),name:$('#n_n').value,pu:'手動建立',from:$('#n_f').value,to:$('#n_t').value,start:$('#n_s').value,alt:+$('#n_a').value};
+ if(o.from===o.to)return toast('起飛與降落場站不可相同（中間可加航點）');const[n]=API.importApplications([o]);if(!n)return toast('資料驗證失敗：請檢查機號與時間');closeModal();S.cur=S.apps[0].id;toast('已建立 '+S.cur+'（SUBMITTED）');go(S.view)}
+
+/* ---------- 起飛時間調整（塔台） ---------- */
+function openAdjust(id,pre){const a=API.getApplicationById(id);if(!a)return;S.adj={id,extra:pre&&pre.extra||null};const cur=pre&&pre.start||(a.pend?a.pend.start:a.start);
+ modal(`<h3>調整起飛時間 · ${a.id}</h3><div class="row"><span>原始申請時間（不可改）</span><span class="n">${fdt(a.orig.start)}</span></div><div class="row"><span>目前正式排程</span><span class="n">${fdt(a.start)}</span></div>${a.pend?`<div class="row"><span>待確認建議</span><span class="n wn">${fdt(a.pend.start)}</span></div>`:''}${S.adj.extra?'<p class="note wn">此調整同時包含最佳化的航路／高度修改，使用者確認後一併生效。</p>':''}
+ <div class="g4" style="grid-template-columns:1fr 1fr"><div><label>新的預定起飛時間</label><input id="adj_t" type="datetime-local" value="${toLI(cur)}" oninput="adjPv()"></div><div><label>調整原因</label><select id="adj_r" onchange="adjPv()">${ADJ_REASONS.map(r=>`<option ${pre&&pre.reason===r?'selected':''}>${r}</option>`).join('')}</select></div><div style="grid-column:1/-1"><label>補充說明（使用者端會看到）</label><textarea id="adj_n" rows="2">${esc(pre&&pre.note||'')}</textarea></div></div><div id="adj_pv" style="margin-top:8px"></div><div style="margin-top:8px"><button class="btn pri" onclick="adjGo()">確認發布調整</button><button class="btn" onclick="closeModal()">取消</button></div><p class="note">發布後狀態為 PENDING CONFIRMATION：使用者確認前，正式排程仍是原時間；系統同時保留原時間與建議時間兩個時段。</p>`);adjPv()}
+function adjPv(){const st=S.adj,a=API.getApplicationById(st.id),ns=pt($('#adj_t').value),box=$('#adj_pv');if(ns==null){box.innerHTML='<p class="cr">時間格式不合法</p>';return}
+ const pv=previewAdjust(a,ns,st.extra),E=pv.E,old=new Map(pv.P0.pts.map(p=>[p.id,p])),sh=Math.round(pv.shift/MIN);
+ const rows=pv.P1.pts.map((p,i)=>{const o=old.get(p.id);return`<tr><td class="n">${i+1}</td><td>${esc(p.name)} <span style="color:${WT[p.type][1]}">${WT[p.type][2]}</span></td><td class="n">${o?hh(o.arr):'新'}</td><td class="n wn">${hh(p.arr)}</td><td class="n">${p.dwell?hh(p.arr)+'–'+hh(p.dep):'—'}</td></tr>`}).join('');
+ box.innerHTML=`<div class="row"><span>時間變動</span><span class="n">${sh>=0?'+':''}${sh} 分鐘</span></div><div class="tw" style="max-height:200px"><table><tr><th>#</th><th>航點</th><th>原抵達</th><th>新抵達</th><th>中停/停留</th></tr>${rows}</table></div><div class="row"><span>預計降落</span><span class="n">${hh(pv.P0.landing)} → <b>${hh(pv.P1.landing)}</b>（任務 ${Math.round(pv.P1.total/MIN)} 分，含停留 ${Math.round((pv.P1.stopTime+pv.P1.holdTime)/MIN)} 分）</span></div><div class="row"><span>高度層占用</span><span class="n">${pv.layers.map(l=>l[0]+' '+Math.round(l[1]/MIN)+'分').join('、')||'—'}</span></div><div class="row"><span>空域容量</span><span class="${E.capOK?'ok':'cr'}">${E.capN}/${E.capL}</span></div><div class="row"><span>受影響／衝突航班</span><span class="${E.conf.length?'cr':'ok'}">${E.conf.map(c=>c.id).join('、')||'無衝突'}</span></div>${E.feasible?'<p class="ok" style="margin-top:6px">✔ 通過所有硬性限制，可發布</p>':'<p class="cr" style="margin-top:6px">✖ 不可發布：'+viol(E).map(esc).join('；')+'</p>'}`}
+function adjGo(){const st=S.adj,a=API.getApplicationById(st.id),r=publishAdjust(a,$('#adj_t').value,$('#adj_r').value,$('#adj_n').value,st.extra);if(!r.ok){adjPv();return toast('無法發布：'+r.reasons[0])}closeModal();toast('已發布調整建議，等待使用者確認（PENDING CONFIRMATION）');go(S.view)}
+function adjHist(a){return`<div class="tw"><table><tr><th>#</th><th>調整時間</th><th>原始</th><th>調整前→建議</th><th>原因／說明</th><th>操作人員</th><th>狀態</th><th>使用者回覆</th></tr>${a.adj.slice().reverse().map(r=>`<tr><td class="n">${r.n}</td><td class="n">${fdt(r.t)}</td><td class="n">${fdt(r.orig)}</td><td class="n">${fdt(r.prev)} → <b>${fdt(r.start)}</b></td><td>${esc(r.reason)}${r.note?'<br><span class="note">'+esc(r.note)+'</span>':''}${r.amend?' <span class="b bl">含航路修改</span>':''}</td><td>${esc(r.by)} ${srcTag('MANUAL')}</td><td>${ucsB(r.status)}</td><td class="note">${r.userT?fdt(r.userT)+' '+esc(r.userNote):'—'}</td></tr>`).join('')||'<tr><td colspan="8" class="empty">尚無調整紀錄</td></tr>'}</table></div>`}
+function adjPanel(){const P=pendings(),D=disputes();return`<div class="p"><h3>起飛時段調整狀態（需使用者確認）</h3><div class="row"><span>待使用者確認</span><span class="${P.length?'wn':''}">${P.map(a=>`<a href="#" onclick="S.cur='${a.id}';go('request');return false">${a.id}</a>`).join('、')||'無'}</span></div><div class="row"><span>使用者異議</span><span class="${D.length?'cr':''}">${D.map(d=>`<a href="#" onclick="S.cur='${d.a.id}';go('request');return false">${d.a.id}</a>（${esc(d.r.userNote)||'無說明'}）`).join('、')||'無'}</span></div></div>`}
+
+/* ---------- 申請詳細資料 ---------- */
+function reqDetail(q){const open=OPEN_ST.includes(q.status)||q.status==='NEEDS_REVISION',R=open?check(q):[],bad=R.some(r=>r[1]===false),sl=bad?slots(q):null,ok=OPEN_ST.includes(q.status),P=planOf(q);
+ return`<div class="p"><h3>${q.id} · 第 ${q.ver} 版 ${sb(q.status)} ${adjBadge(q)} ${q.demo?'<span class="b sm">DEMO 測試資料</span>':''}</h3>
+ <div class="row"><span>操作人</span><span>${esc(q.op)}（${esc(q.acct)}）</span></div><div class="row"><span>飛行器</span><span class="mono">${esc(q.drone)}</span></div><div class="row"><span>任務</span><span>${esc(q.name)}（${esc(q.pu)}）</span></div><div class="row"><span>起飛點 → 降落點</span><span>${q.from} ${PADS[q.from].n} → ${q.to} ${PADS[q.to].n}</span></div>
+ <div class="row"><span>原始申請起飛</span><span class="n">${fdt(q.orig.start)}</span></div><div class="row"><span>目前正式排程 ${srcTag('ESTIMATED')}</span><span class="n">${fdt(q.start)}–${hh(q.end)}（任務 ${Math.round(P.total/MIN)} 分）</span></div>${q.pend?`<div class="row"><span>塔台建議（待確認）</span><span class="n wn">${fdt(q.pend.start)}–${hh(q.pend.end)}</span></div>`:''}
+ <div class="row"><span>航點／距離／巡航</span><span class="n">${q.wps.length} 點 · ${Math.round(P.dist)} m · ${P.cruise} m（${layerOf(P.cruise)||'—'}）</span></div><div class="row"><span>中停／任務停留</span><span class="n">${Math.round(P.stopTime/MIN)} / ${Math.round(P.holdTime/MIN)} 分</span></div><div class="row"><span>申請時間</span><span class="n">${dd(q.submitted)} ${hh(q.submitted)}</span></div>${q.note?`<div class="row"><span>塔台意見</span><span>${esc(q.note)}</span></div>`:''}<div style="margin-top:8px">${svgPrev(q)}</div>
+ <div style="margin-top:6px"><button class="btn" onclick="S.cur='${q.id}';go('plan')">航點管理</button><button class="btn" onclick="S.cur='${q.id}';go('optimize')">空域最佳化</button></div></div>
+ ${R.length?`<div class="p"><h3>衝突與容量檢查（核准時會重新執行；四維精確計算）</h3>${R.map(r=>`<div class="row"><span class="${r[1]===null?'bl':r[1]?'ok':'cr'}">${r[1]===null?'資訊':r[1]?'通過':'未通過'} · ${r[0]}</span><span>${esc(r[2])}</span></div>`).join('')}${sl?`<p style="margin-top:6px" class="wn">四維檢查可行的起飛時段（僅時間調整）：${sl.join('、')||'搜尋範圍內無可行時段，請至「空域最佳化」查看完整方案'}</p>`:''}<p class="note" style="margin-top:6px">專題原型的模擬風險檢查（高度層與間隔為可設定模擬參數），非正式航空安全驗證。</p></div>`:''}
+ <div class="p"><h3>起飛時段調整（塔台 → 使用者確認）</h3><button class="btn pri" onclick="openAdjust('${q.id}')">調整起飛時間</button>${q.pend?`<button class="btn" onclick="withdrawAdjust(API.getApplicationById('${q.id}'));go('request')">撤回建議</button>`:''}<div style="margin-top:6px">${adjHist(q)}</div></div>
+ <div class="p"><h3>塔台審核</h3>${ok?`<button class="a" onclick="act('${q.id}','rev')">開始審核</button><button class="a" onclick="act('${q.id}','ok')">核准</button><button class="a" onclick="act('${q.id}','no')">退件</button><button class="a" onclick="act('${q.id}','fix')">要求補件</button><button class="a" onclick="act('${q.id}','time')">修改時段</button><button class="a" onclick="act('${q.id}','route')">修改起降點</button><button class="a" onclick="act('${q.id}','wait')">候補</button>`:''}${['APPROVED','NEEDS_REVISION'].includes(q.status)||ok?`<button class="a" onclick="act('${q.id}','cancel')">取消</button>`:''}${q.status==='APPROVED'?`<button class="a" onclick="complete('${q.id}')">人工標記完成（MANUAL）</button>`:''}
+ <h3 style="margin-top:10px">審核歷史</h3>${q.hist.slice().reverse().map(h=>`<div class="row"><span class="n">${dd(h.t)} ${hh(h.t)} ${esc(h.who)}</span><span>${esc(h.act)}${h.note?'：'+esc(h.note):''}</span></div>`).join('')||'<p class="note">無</p>'}</div>`}
+
+/* ---------- 航點管理頁 ---------- */
+function sumPanel(a){const P=planOf(a);const stops=P.pts.filter(p=>p.dwell>0);
+ return`<div class="p"><h3>任務時間計算 ${srcTag('ESTIMATED')}</h3><div class="row"><span>原始／目前起飛</span><span class="n">${fdt(a.orig.start)} / ${fdt(a.start)}</span></div><div class="row"><span>總航程（水平）</span><span class="n">${Math.round(P.dist)} m（${(P.dist/1e3).toFixed(2)} km）</span></div><div class="row"><span>飛行時間（不含停留）</span><span class="n">${Math.round((P.total-P.stopTime-P.holdTime)/1e3)} 秒</span></div><div class="row"><span>中停／任務停留</span><span class="n">${Math.round(P.stopTime/MIN)} 分 / ${Math.round(P.holdTime/MIN)} 分</span></div><div class="row"><span>預計降落</span><span class="n">${fdt(P.landing)}</span></div><div class="row"><span>整體任務時間（空域占用）</span><span class="n">${Math.floor(P.total/MIN)} 分 ${Math.round(P.total%MIN/1e3)} 秒</span></div><div class="row"><span>高度變化次數／巡航層</span><span class="n">${P.altChanges} 次 / ${P.cruise} m（${layerOf(P.cruise)||'—'}）</span></div>
+ ${stops.map(p=>`<div class="row"><span>${WT[p.type][2]} ${esc(p.name)} 停留開始／結束</span><span class="n">${hh(p.arr)} → ${hh(p.dep)}（${p.dwell} 分，持續計入空域占用）</span></div>`).join('')}
+ <p class="note" style="margin-top:6px">速度 ${CFG.speed} m/s、垂直 ${CFG.vs} m/s 為模擬參數（空域最佳化頁可調整）。中停點為降落地面停留，不視為一般通過點。</p></div>`}
+function legsPanel(a){const P=planOf(a);return`<div class="p"><h3>各段航程</h3><div class="tw"><table><tr><th>航段</th><th>距離</th><th>飛行時間</th><th>出發</th><th>抵達</th></tr>${P.legs.map(l=>`<tr><td>#${l.from+1} ${esc(a.wps[l.from].name)} → #${l.to+1} ${esc(a.wps[l.to].name)}</td><td class="n">${Math.round(l.dist)} m</td><td class="n">${Math.round(l.time/1e3)} s</td><td class="n">${hh(P.pts[l.from].dep)}</td><td class="n">${hh(l.t1)}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">無</td></tr>'}</table></div></div>`}
+VIEWS.plan=function(){const a=curFlight();if(!a)return emptyFlights('航點管理');const ed=canEdit('TOWER',a);
+ return`<div class="ov" style="grid-template-columns:1fr 440px"><div class="col">${flightBar(a)}<div class="p"><h3>航點清單（${a.wps.length} 點；AUTO＝系統繞行點）· 點擊列可在 3D 空域標示</h3>${wpTable(a,'TOWER')}<div style="margin-top:8px">${ed?`<button class="btn pri" onclick="openWp('${a.id}',-1,'TOWER')">＋新增航點</button><button class="btn" onclick="wpAct('clr','${a.id}',0,0,'TOWER')">移除自動繞行點</button>`:'<span class="note">此狀態不可編輯航點</span> '}<button class="btn" onclick="openAdjust('${a.id}')">調整起飛時間</button><button class="btn" onclick="go('optimize')">空域最佳化</button></div></div>${sumPanel(a)}${legsPanel(a)}</div><div class="col"><div class="map rmap" id="slot"></div><div id="wpd">${wpDetail()}</div></div></div>`};
+
+/* ---------- 空域最佳化頁 ---------- */
+function layerStats(){const t=now(),F=activeFlights(),pairs=confPairs();return CFG.layers.map(l=>{const use=F.filter(f=>{const P=planOf(f);if(t<P.start||t>P.landing)return false;const p=posAt(P,t);return p&&p.alt>=l.lo&&p.alt<=l.hi});
+  let occ=0;for(const f of F){const P=planOf(f);for(let x=Math.max(t,P.start);x<Math.min(t+864e5,P.landing);x+=6e4){const p=posAt(P,x);if(p&&p.alt>=l.lo&&p.alt<=l.hi)occ++}}
+  const inL=F.filter(f=>{const c=planOf(f).cruise;return c>=l.lo&&c<=l.hi}).map(f=>f.id),cf=[...pairs.keys()].filter(k=>k.split('|').every(i=>inL.includes(i)));return{l,use,occ,inL,cf}})}
+function layerPanel(){const st=layerStats();return`<div class="p"><h3>高度層管理（模擬參數；非真實航空法規） ${srcTag('ESTIMATED')}</h3><div class="tw"><table><tr><th>層</th><th>高度範圍 m</th><th>空域限制</th><th>使用狀態（現在）</th><th>使用中航班</th><th>預計占用（未來24h）</th><th>衝突狀態</th></tr>${st.map((s,i)=>`<tr><td class="mono">${s.l.id}</td><td><input style="width:60px" id="ly_lo${i}" type="number" value="${s.l.lo}"> – <input style="width:60px" id="ly_hi${i}" type="number" value="${s.l.hi}"></td><td><select id="ly_md${i}" style="width:90px"><option ${s.l.mode==='OPEN'?'selected':''}>OPEN</option><option ${s.l.mode==='CLOSED'?'selected':''}>CLOSED</option></select></td><td>${s.use.length?'<span class="b bl">使用中 '+s.use.length+'</span>':'<span class="b">閒置</span>'}</td><td class="note">${s.use.map(f=>f.id).join('、')||'—'}${s.inL.length?'<br>巡航於此層：'+s.inL.join('、'):''}</td><td class="n">${s.occ} 分鐘</td><td>${s.cf.length?'<span class="b cr">衝突 '+s.cf.length+'：'+s.cf.join('、')+'</span>':'<span class="b ok">無衝突</span>'}</td></tr>`).join('')}</table></div><button class="btn" onclick="saveLayers()">套用高度層設定</button></div>`}
+function paramPanel(){const f=(k,l,u)=>`<div><label>${l}</label><input id="pm_${k}" type="number" step="any" value="${CFG[k]}"></div>`;return`<div class="p"><h3>模擬參數（可設定；非真實航空法規數值）</h3><div class="g4">${f('speed','巡航速度 m/s')}${f('vs','垂直速度 m/s')}${f('hsep','水平安全間隔 m')}${f('vsep','垂直安全間隔 m')}${f('zbuf','禁航區緩衝 m')}${f('maxShift','時間搜尋上限 分')}${f('step','時間搜尋步長 分')}${f('wAlt','高度變化成本 秒/次')}${f('wMod','每種調整類型成本 秒')}</div><button class="btn" onclick="saveParams()">套用參數（重新計算所有航班）</button><button class="btn" onclick="resetParams()">還原預設</button></div>`}
+function saveLayers(){const L=CFG.layers.map((l,i)=>({id:l.id,lo:+$('#ly_lo'+i).value,hi:+$('#ly_hi'+i).value,mode:$('#ly_md'+i).value}));if(L.some(l=>!(l.hi>l.lo&&l.lo>=0)))return toast('高度範圍不合法');CFG.layers=L;rebuildLayers();saveS();toast('高度層已更新');go('optimize')}
+function applyCfgAll(){S.apps.forEach(recompute);rebuildLayers();V.wsig=null;S.optRes=null;S.batch=null;saveS()}
+function saveParams(){const d={};for(const k of ['speed','vs','hsep','vsep','zbuf','maxShift','step','wAlt','wMod']){const v=+$('#pm_'+k).value;if(!(v>0))return toast('參數需為正數：'+k);d[k]=v}Object.assign(CFG,d);applyCfgAll();toast('參數已套用，所有航班時間已重新計算');go('optimize')}
+function resetParams(){const d=CFG0();Object.keys(d).forEach(k=>CFG[k]=d[k]);applyCfgAll();go('optimize')}
+function runOpt(){const a=curFlight();if(!a)return;S.optRes=optimize(a);S.optRes.at=now();V.prev=null;V.wsig=null;go('optimize')}
+function prevCand(k){const r=S.optRes,c=r&&[r.orig].concat(r.cands).find(x=>x.key===k);if(!c)return;V.prev={sig:k+c.start+c.cz+wsig(c.wps),geom:c.E.plan.geom};V.wsig=null;toast('3D 空域以白線預覽方案 '+k)}
+function optApply(k){const a=curFlight(),r=S.optRes,c=r&&r.cands.find(x=>x.key===k);if(!c||!c.feasible)return toast('此方案不可行，無法套用');const x=applyCand(a,c,r);if(!x.ok)return toast('套用失敗：'+(x.reasons||[]).join('；'));S.optRes=null;V.prev=null;V.wsig=null;toast(c.start!==a.start?'方案 '+k+' 含起飛時間變更，已送出建議，待使用者確認':'已套用方案 '+k+'；受影響航班已重新檢查（'+x.recheck.log.checked.length+' 架）');go('optimize')}
+function candTable(r){const L=[r.orig].concat(r.cands),yn=(f,t)=>f?'<span class="ok">✔ '+t+'</span>':'<span class="cr">✖ '+t+'</span>';
+ const row=(l,f)=>`<tr><td class="note">${l}</td>${L.map(c=>`<td class="${r.rec===c?'recc':''}">${f(c)}</td>`).join('')}</tr>`;
+ return`<div class="tw"><table><tr><th></th>${L.map(c=>`<th>${c.key==='O'?'原申請':'方案 '+c.key}${r.rec===c?' <span class="b ok">系統建議</span>':''}</th>`).join('')}</tr>
+ ${row('內容',c=>`<span class="note">${c.label.replace(/^方案 [A-D]：/,'')}</span>${c.mods.length?'<br>'+c.mods.map(m=>`<span class="b bl">${m}</span>`).join(' '):''}`)}
+ ${row('結果',c=>c.feasible?'<span class="b ok">可行</span>':'<span class="b cr">不可行 ('+nv(c.E)+' 項)</span>')}
+ ${row('起飛時間',c=>fdt(c.start)+(c.shift?' <span class="wn">(+'+c.shift+'分)</span>':''))}
+ ${row('航路距離',c=>Math.round(c.E.plan.dist)+' m')}${row('預估任務時間',c=>Math.floor(c.E.plan.total/MIN)+' 分 '+Math.round(c.E.plan.total%MIN/1e3)+' 秒')}
+ ${row('高度（層）／變化次數',c=>c.cz+'m（'+(c.layer||'—')+'）／'+c.E.plan.altChanges+' 次')}${row('中停時間',c=>Math.round(c.E.plan.stopTime/MIN)+' 分')}${row('空域占用時間',c=>Math.round(c.E.plan.total/MIN)+' 分（'+hh(c.start)+'–'+hh(c.E.end)+'）')}
+ ${row('潛在衝突數（硬衝突／'+CFG.advK+'×間隔近接）',c=>c.E.conf.length+' ／ '+c.E.adv.length)}${row('對其他航班的影響',c=>c.E.conf.length||c.E.adv.length?'<span class="note">'+c.E.conf.map(x=>x.id+'(衝突)').concat(c.E.adv.map(x=>x.id+'(近接)')).join('、')+'</span>':'<span class="ok">無</span>')}
+ ${row('限制檢查',c=>[yn(!c.E.zone.length&&!c.E.pz.length,'禁航/限制區'),yn(!c.E.conf.length,'四維間隔'),yn(!c.E.altBad.length,'高度/層'),yn(c.E.capOK,'容量 '+c.E.capN+'/'+c.E.capL),yn(!c.E.dup.length,'同機')].join('<br>'))}
+ ${row('效率成本（秒當量）',c=>c.feasible?Math.round(c.E.cost):'—')}
+ ${row('操作',c=>c.key==='O'?'':`<button class="a" onclick="prevCand('${c.key}')">預覽</button>${c.feasible?`<button class="a" onclick="optApply('${c.key}')">套用</button>`:''}`)}</table></div>
+ <p class="note" style="margin-top:6px">只在符合全部硬性限制的方案之間比較效率：成本＝任務時間＋延後起飛時間＋高度變化×${CFG.wAlt}＋近接航班×${CFG.wAdv}＋調整類型數×${CFG.wMod}（秒當量，皆可設定）；同成本時優先順序 高度 > 水平 > 時間 > 混合。最終由塔台確認；含時間變更的方案需使用者確認。</p>`}
+function noFeasible(r,a){const rel=[...new Set([r.orig].concat(r.cands).flatMap(c=>c.E.conf.map(x=>x.id)))];return`<div class="p" style="border-color:var(--cr)"><h3 class="cr">NO FEASIBLE ROUTE · ${a.id}</h3><p>在不放寬任何硬性限制的前提下，高度層分流、水平繞行、起飛時間（+${CFG.maxShift} 分內）與混合調整皆找不到可行方案。</p><h3 style="margin-top:8px">衝突原因</h3>${r.reasons.map(x=>`<div class="row"><span class="cr">✖</span><span>${esc(x)}</span></div>`).join('')}<h3 style="margin-top:8px">相關航班</h3><p>${rel.length?rel.map(i=>`<a href="#" onclick="S.cur='${i}';go('plan');return false">${i}</a>`).join('、'):'無（限制來自禁航/限制區、高度或容量）'}</p><p class="note">系統不會自動放寬限制。可手動調整航點、起降點，或修改模擬參數後重新分析。</p></div>`}
+function runBatch(){S.batch=optimizeAll();go('optimize')}
+function applyBatch(){let n=0,bad=0;for(const r of S.batch||[]){const a=API.getApplicationById(r.flight);r.applied='';if(!a||!r.rec){r.applied=r.rec?'':'NO FEASIBLE ROUTE，未變更';continue}if(r.rec.key==='O'){r.applied='原申請可行，無需調整';continue}
+  const x=applyCand(a,r.rec,r);if(x.ok){n++;r.applied=r.rec.start!==a.start||a.pend?'已送出建議，待使用者確認':'已套用，並重新檢查所有航班'}else{bad++;r.applied='未套用：'+(x.reasons||[]).slice(0,2).join('；')}}
+ toast('已套用 '+n+' 架'+(bad?'；'+bad+' 架未套用（見表格原因）':''));go('optimize')}
+VIEWS.optimize=function(){const a=curFlight();if(!a)return emptyFlights('空域最佳化');const E=evalCand(a,a.wps,a.start,ctxOf(a.id)),vl=viol(E),res=S.optRes&&S.optRes.flight===a.id?S.optRes:null,B=S.batch;
+ return`<div class="ov" style="grid-template-columns:1fr 430px"><div class="col">${flightBar(a)}
+ <div class="p"><h3>目前航班四維檢查（對象：已核准＋審核中＋建議中的全部其他航班 ${ctxOf(a.id).length} 筆航跡）</h3>${vl.length?vl.map(x=>`<div class="row"><span class="cr">✖</span><span>${esc(x)}</span></div>`).join(''):'<div class="ok">✔ 目前方案通過所有硬性限制</div>'}${E.adv.length?`<div class="row"><span class="wn">近接</span><span>${E.adv.map(x=>x.id).join('、')}（未達衝突，但小於 ${CFG.advK}× 間隔）</span></div>`:''}<div style="margin-top:8px"><button class="btn pri" onclick="runOpt()">分析並提出最佳化方案</button><button class="btn" onclick="runBatch()">全域協調（所有待審航班）</button><button class="btn" onclick="demoScenario()">載入 DEMO 多機情境</button></div></div>
+ ${res?(res.none?noFeasible(res,a):'')+`<div class="p"><h3>最佳化方案比較 · ${a.id}（${hh(res.at)} 計算）</h3>${candTable(res)}</div>`:''}
+ ${B?`<div class="p"><h3>全域協調結果（待審航班依申請順序；已核准航班固定不動）</h3><div class="tw"><table><tr><th>航班</th><th>系統建議</th><th>調整內容</th><th>起飛</th><th>成本</th><th>套用結果</th></tr>${B.map(r=>`<tr><td class="mono">${r.flight}</td><td>${r.rec?(r.rec.key==='O'?'原申請可行':'方案 '+r.rec.key):'<span class="b cr">NO FEASIBLE ROUTE</span>'}</td><td class="note">${r.rec?r.rec.mods.join('＋')||'—':esc(r.reasons.slice(0,2).join('；'))}</td><td class="n">${r.rec?fdt(r.rec.start):'—'}${r.rec&&r.rec.shift?' (+'+r.rec.shift+'分)':''}</td><td class="n">${r.rec?Math.round(r.rec.E.cost):'—'}</td><td class="note">${esc(r.applied||'尚未套用')}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">沒有待審航班</td></tr>'}</table></div><button class="btn pri" onclick="applyBatch()">套用全部可行建議</button><p class="note">逐架套用並於每次套用後重新檢查所有航班。含時間變更的建議在使用者確認前，原時段與建議時段會同時被保留，因此後序航班若需要前序航班的原時段，會被保守擋下，須待使用者確認後再重新協調。</p></div>`:''}
+ ${layerPanel()}${paramPanel()}
+ <div class="p"><h3>協調紀錄（受影響航班重新檢查）</h3><div class="tw"><table><tr><th>時間</th><th>觸發</th><th>原因</th><th>已檢查</th><th>受影響</th><th>新衝突／解除</th></tr>${(S.clog||[]).slice(-8).reverse().map(l=>`<tr><td class="n">${hh(l.t)}</td><td class="mono">${l.trigger}</td><td class="note">${esc(l.why)}</td><td class="n">${l.checked.length}</td><td class="note">${l.affected.join('、')}</td><td class="n">${l.newConf.length} ／ ${l.resolved.length}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">尚無</td></tr>'}</table></div></div></div>
+ <div class="col"><div class="map rmap" id="slot"></div><div class="p"><h3>最佳化歷史 · ${a.id}</h3>${a.opt.slice().reverse().map(o=>`<div class="row"><span class="n">${fdt(o.t)}</span><span>${esc(o.label)}（${o.mods.join('＋')||'—'}）${o.timePending?' <span class="b wn">待使用者確認</span>':''}<br><span class="note">${Math.round(o.before.dist)}m/${Math.floor(o.before.total/MIN)}分 → ${Math.round(o.after.dist)}m/${Math.floor(o.after.total/MIN)}分</span></span></div>`).join('')||'<p class="note">尚無最佳化紀錄</p>'}</div></div></div>`};
+
+/* ---------- 空域分析 ---------- */
+S.ana={scope:'ACTIVE',scn:'AFTER',k:0};
+function anaSet(scope,scn){return activeFlights(scope==='APPROVED'?'APPROVED':'').map(a=>{const b=scn==='BEFORE'?a.orig:a,wps=b.wps,st=b.start;return{id:a.id,P:computePlan(wps,st,cruiseOfW(wps,b.alt))}})}
+function anaCalc(scope,scn,T0,k){const F=anaSet(scope,scn),T=T0+k*15*MIN,conc=t=>F.filter(f=>t>=f.P.start&&t<f.P.landing).length,slots=[];
+ const pairs=[];for(let i=0;i<F.length;i++)for(let j=i+1;j<F.length;j++){const w=pairConf(F[i].P,F[j].P,CFG.hsep,CFG.vsep);if(w.length)pairs.push({a:F[i].id,b:F[j].id,win:w})}
+ for(let s=0;s<96;s++){const t=T0+s*15*MIN;let c=0;for(const d of [0,5,10,14.99])c=Math.max(c,conc(t+d*MIN));const cf=pairs.some(p=>p.win.some(w=>w.t0<t+15*MIN&&w.t1>t));slots.push({t,c,l:limitAt(t),cf})}
+ let pk={c:-1,t:T0};for(let t=T0;t<T0+864e5;t+=5*MIN){const c=conc(t);if(c>pk.c)pk={c,t}}
+ const lim=limitAt(T),c=conc(T),inT=F.filter(f=>T>=f.P.start&&T<f.P.landing),len=inT.reduce((s,f)=>s+f.P.dist,0);
+ let minLeft=Infinity;for(let t=T;t<T+36e5;t+=5*MIN)minLeft=Math.min(minLeft,limitAt(t)-conc(t));
+ const lay=CFG.layers.map(l=>({l,now:inT.filter(f=>{const p=posAt(f.P,T);return p&&p.alt>=l.lo&&p.alt<=l.hi}).length,min:0}));
+ for(const f of F)for(let t=Math.max(T0,f.P.start);t<Math.min(T0+864e5,f.P.landing);t+=3e4){const p=posAt(f.P,t);const L=p&&lay.find(x=>p.alt>=x.l.lo&&p.alt<=x.l.hi);if(L)L.min+=.5}
+ const gnd=inT.filter(f=>{const p=posAt(f.P,T);return p&&p.alt<.5}).length;
+ return{F,T,c,lim,util:lim?c/lim:0,slots,pk,pairs,left:lim-c,minLeft:isFinite(minLeft)?minLeft:lim,dens:c/CFG.area,rdens:len/1e3/CFG.area,lay,gnd}}
+function anaSvg(m,k){const W=960,H=150,bw=W/96,mx=Math.max(4,...m.slots.map(s=>Math.max(s.c,s.l)));
+ return`<svg viewBox="0 0 ${W} ${H+18}" style="width:100%;background:#060D18;border:1px solid var(--ln)">${m.slots.map((s,i)=>{const h=s.c/mx*H,col=s.c>=s.l?'#FF6877':s.c/s.l*100>=S.set.warn?'#F5BD55':'#4BD49B';return`<rect x="${i*bw+1}" y="${H-h}" width="${bw-2}" height="${Math.max(h,1)}" fill="${col}" opacity="${i===k?1:.65}"/><rect x="${i*bw}" y="0" width="${bw}" height="${H}" fill="transparent" onclick="anaK(${i})" style="cursor:pointer"/>${s.cf?`<rect x="${i*bw+1}" y="${H+3}" width="${bw-2}" height="5" fill="#FF6877"/>`:''}${i%8===0?`<text x="${i*bw}" y="${H+16}" fill="#8FA5BD" font-size="9">${hh(s.t)}</text>`:''}`}).join('')}<polyline fill="none" stroke="#49B8FF" stroke-dasharray="3" points="${m.slots.map((s,i)=>(i*bw+bw/2)+','+(H-s.l/mx*H)).join(' ')}"/><line x1="${k*bw+bw/2}" x2="${k*bw+bw/2}" y1="0" y2="${H}" stroke="#E8F1FB"/></svg>`}
+function anaK(k){S.ana.k=k;anaDraw()}
+function anaDraw(){const e=$('#ana');if(e)e.innerHTML=anaHtml()}
+function anaHtml(){const A=S.ana,T0=Math.floor(now()/(15*MIN))*15*MIN,m=anaCalc(A.scope,A.scn,T0,A.k),b=A.scn==='COMPARE'?anaCalc(A.scope,'BEFORE',T0,A.k):null,cur=A.scn==='COMPARE'?anaCalc(A.scope,'AFTER',T0,A.k):m,fx=(v,d)=>v.toFixed(d);
+ const kp2=(l,v,c,s)=>`<div class="k"><span>${l}</span><b class="${c||''}">${v}</b><span>${s||''}</span></div>`;const M=A.scn==='COMPARE'?cur:m;
+ const cmp=b?`<div class="p"><h3>最佳化前後比較（前＝各航班原始申請；後＝目前計畫；時間 ${fdt(m.T)}）</h3><table><tr><th>指標</th><th>最佳化前</th><th>最佳化後</th><th>變化</th></tr>${[['空域使用率 %',b.util*100,cur.util*100,1],['同時航班數',b.c,cur.c,0],['尖峰同時航班',b.pk.c,cur.pk.c,0],['潛在衝突對數',b.pairs.length,cur.pairs.length,0],['剩餘容量',b.left,cur.left,0],['交通密度 架/km²',b.dens,cur.dens,2]].map(r=>`<tr><td>${r[0]}</td><td class="n">${fx(r[1],r[3])}</td><td class="n">${fx(r[2],r[3])}</td><td class="n ${r[2]<r[1]?'ok':r[2]>r[1]?'wn':''}">${r[2]-r[1]>=0?'+':''}${fx(r[2]-r[1],r[3])}</td></tr>`).join('')}</table><p class="note">${S.apps.some(a=>a.opt.length||a.adj.length)?'':'目前沒有任何航班被調整，前後數值相同。'}</p></div>`:'';
+ return`<div class="kpis">${kp2('AIRSPACE UTILIZATION 空域使用率',fx(M.util*100,0)+'%',M.util>=1?'cr':M.util*100>=S.set.warn?'wn':'ok',M.c+' / '+M.lim+' 架')}${kp2('TRAFFIC DENSITY 航班密集度',fx(M.dens,2),'bl','架/km²（'+CFG.area+' km² 模擬空域）；航線 '+fx(M.rdens,2)+' km/km²')}${kp2('CONFLICT COUNT 潛在衝突',M.pairs.length,M.pairs.length?'cr':'ok','航班對（四維精確）')}${kp2('AVAILABLE CAPACITY 剩餘容量',M.left,M.left<=0?'cr':'ok','此刻；未來1小時最低 '+M.minLeft)}${kp2('PEAK TIME 最繁忙',hh(M.pk.t),'wn','同時 '+M.pk.c+' 架（未來24h）')}${kp2('選取時間',hh(M.T),'bl',dd(M.T))}</div>
+ <div class="p"><h3>TIMELINE 未來 24 小時（每格 15 分；柱＝同時航班，虛線＝容量上限，下方紅條＝有衝突）· 點擊選取預測時間</h3>${anaSvg(M,A.k)}<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="range" min="0" max="95" value="${A.k}" oninput="anaK(+this.value)" style="flex:1"><span class="n">${hh(M.T)}</span></div></div>
+ <div class="ov" style="grid-template-columns:1fr 1fr"><div class="p"><h3>ALTITUDE DENSITY 高度層使用密度（${hh(M.T)} 當下／未來24h 累計）</h3>${M.lay.map(L=>`<div class="row"><span>${L.l.id} ${L.l.lo}–${L.l.hi}m ${L.l.mode==='CLOSED'?'<span class="b cr">CLOSED</span>':''}</span><span class="n">${L.now} 架 ／ ${Math.round(L.min)} 分</span></div><div class="bar"><i style="width:${Math.min(100,L.min/14.4)}%;background:var(--bl)"></i></div>`).join('')}<div class="row"><span>地面（中停／起降）</span><span class="n">${M.gnd} 架</span></div></div>
+ <div class="p"><h3>潛在衝突清單</h3>${M.pairs.map(p=>`<div class="row"><span class="cr">${p.a} × ${p.b}</span><span class="n">${hh(p.win[0].t0)}–${hh(p.win[p.win.length-1].t1)} @${Math.round(p.win[0].alt)}m</span></div>`).join('')||'<p class="ok">無衝突</p>'}</div></div>${cmp}`}
+VIEWS.analytics=function(){const A=S.ana;return`<div class="p"><h3>空域使用效率分析 · 資料由飛行計畫即時運算 ${srcTag('ESTIMATED')}（非遙測；LIVE 遙測未接入）</h3><div class="g4" style="grid-template-columns:200px 200px 1fr"><div><label>納入範圍</label><select onchange="S.ana.scope=this.value;anaDraw()"><option value="ACTIVE" ${A.scope==='ACTIVE'?'selected':''}>已核准＋審核中</option><option value="APPROVED" ${A.scope==='APPROVED'?'selected':''}>僅已核准</option></select></div><div><label>情境</label><select onchange="S.ana.scn=this.value;anaDraw()"><option value="AFTER" ${A.scn==='AFTER'?'selected':''}>目前（最佳化後）</option><option value="BEFORE" ${A.scn==='BEFORE'?'selected':''}>原始申請（最佳化前）</option><option value="COMPARE" ${A.scn==='COMPARE'?'selected':''}>前後比較</option></select></div><div style="padding-top:18px"><button class="btn" onclick="demoScenario()">載入 DEMO 多機情境</button></div></div></div><div id="ana">${anaHtml()}</div>`};
+
+/* ---------- 使用者端操作模擬（同一瀏覽器；MANUAL）：確認／異議／取消／編輯航點 ---------- */
+S.upr='';
+function userAct(id,n,st){const a=API.getApplicationById(id);if(!a)return;if(st==='DISPUTED')return openDispute(id,n);
+ const ok=userReply(a,n,st,st==='CANCELLED'?'使用者取消申請':'使用者確認','USER_PORTAL_SIM');if(!ok)return toast('此建議已非待確認狀態');if(st==='CANCELLED'){a.status='CANCELLED';a.hist.push({t:now(),who:a.op,act:'CANCEL',note:'使用者取消申請（因不接受建議時間）',src:'MANUAL'});saveS();bridgeOut(a)}toast(st==='ACCEPTED'?'已確認新起飛時間':'已取消申請');go('user')}
+function openDispute(id,n){modal(`<h3>提出異議 · ${id}</h3><label>異議原因（塔台可查看）</label><textarea id="dp_n" rows="3" placeholder="例如：該時段客戶現場無法配合"></textarea><div style="margin-top:8px"><button class="btn pri" onclick="disputeGo('${id}',${n})">送出異議</button><button class="btn" onclick="closeModal()">取消</button></div>`)}
+function disputeGo(id,n){const t=$('#dp_n').value.trim();if(!t)return toast('請填寫異議原因');const a=API.getApplicationById(id);if(userReply(a,n,'DISPUTED',t,'USER_PORTAL_SIM'))toast('已送出異議，塔台可在申請受理中心查看');closeModal();go('user')}
+VIEWS.user=function(){const ops=[...new Set(S.apps.map(a=>a.op))],F=S.apps.filter(a=>!S.upr||a.op===S.upr);let a=F.find(x=>x.id===S.cur)||F[0];if(a)S.cur=a.id;
+ const pe=a&&a.pend&&a.ucs==='PENDING CONFIRMATION'?a.adj.find(r=>r.n===a.pend.n):null,P=a&&planOf(a);
+ return`<div class="p" style="border-color:var(--sm)"><h3 class="sm">使用者端操作模擬 USER PORTAL（MANUAL）</h3><p class="note">此頁在同一個瀏覽器內模擬飛手端的操作，資料來源為人工操作（MANUAL）。真實飛手端若要回覆，需寫入橋接協定 <span class="mono">uas_bridge_v1 → m[flightId].ureply = {n,status,note}</span>；橋接僅限同一瀏覽器同源 localStorage，<b>不能跨裝置同步</b>，跨裝置需後端。</p><div class="g4" style="grid-template-columns:260px 1fr"><div><label>操作人</label><select onchange="S.upr=this.value;go('user')"><option value="">全部</option>${ops.map(o=>`<option ${S.upr===o?'selected':''}>${esc(o)}</option>`).join('')}</select></div><div style="padding-top:18px"><button class="btn pri" onclick="openNewFlight('USER')">＋提出新申請</button></div></div></div>
+ ${a?`<div class="ov" style="grid-template-columns:1fr 1fr"><div class="col"><div class="p"><h3>我的航班</h3><div class="tw"><table><tr><th>編號</th><th>機號</th><th>航線</th><th>正式排程</th><th>狀態</th><th>起飛調整</th></tr>${F.map(x=>`<tr class="c ${x.id===a.id?'sel':''}" onclick="S.cur='${x.id}';go('user')"><td class="mono">${x.id}</td><td>${esc(x.drone)}</td><td>${x.from}→${x.to}</td><td class="n">${fdt(x.start)}</td><td>${sb(x.status)}</td><td>${adjBadge(x)}</td></tr>`).join('')}</table></div></div>
+ <div class="p"><h3>${a.id} 起飛時間</h3><div class="row"><span>原始申請時間</span><span class="n">${fdt(a.orig.start)}</span></div><div class="row"><span>目前確認的正式排程</span><span class="n">${fdt(a.start)}–${hh(a.end)}</span></div>
+ ${pe?`<div class="row"><span class="wn">塔台建議時間（尚未確認，非正式排程）</span><span class="n wn">${fdt(pe.start)}–${hh(pe.end)}</span></div><div class="row"><span>調整原因</span><span>${esc(pe.reason)}</span></div><div class="row"><span>補充說明</span><span>${esc(pe.note)||'—'}</span></div><div class="row"><span>調整時間／人員</span><span class="n">${fdt(pe.t)} ${esc(pe.by)}</span></div>${a.pend.wps?'<p class="note wn">此建議同時包含塔台最佳化的航路／高度修改，確認後生效。</p>':''}<div style="margin-top:8px"><button class="btn pri" onclick="userAct('${a.id}',${pe.n},'ACCEPTED')">確認新時間</button><button class="btn" onclick="userAct('${a.id}',${pe.n},'DISPUTED')">提出異議</button><button class="btn" onclick="userAct('${a.id}',${pe.n},'CANCELLED')">取消申請</button></div>`:`<p class="note">目前沒有待確認的塔台建議。狀態：${adjBadge(a)}</p>`}
+ <h3 style="margin-top:10px">調整紀錄</h3>${adjHist(a)}</div></div>
+ <div class="col"><div class="p"><h3>航點（使用者權限：僅「已送出／待補件」可編輯，修改後重送審核）</h3>${wpTable(a,'USER')}<div style="margin-top:8px">${canEdit('USER',a)?`<button class="btn pri" onclick="openWp('${a.id}',-1,'USER')">＋新增航點</button>`:'<span class="note">目前狀態不可由使用者修改航點</span>'}</div></div>${sumPanel(a)}</div></div>`:emptyFlights('使用者端')}`};
+
+/* ---------- DEMO 多機情境（不保存；重新整理後消失） ---------- */
+function demoScenario(){const b=Math.ceil((now()+36e5)/9e5)*9e5,D=(op,dr,f,t,m,al,mids)=>({op,acct:'demo',drone:dr,name:'DEMO '+op,pu:'示範',from:f,to:t,start:b+m*MIN,alt:al,demo:1,wps:mids||[]});
+ API.importApplications([D('DEMO 北辰測繪','UAS-D1','P2','P4',0,75),D('DEMO 中台物流','UAS-D2','P4','P2',0,75),D('DEMO 城南安全','UAS-D3','P1','P3',0,75),D('DEMO 空拍','UAS-D4','P5','P1',2,75),
+  D('DEMO 巡檢','UAS-D5','P1','P2',5,75,[{type:'WAYPOINT',name:'巡檢起點',x:-300,z:-580,alt:75},{type:'STOPOVER',name:'補給停靠',x:0,z:-560,dwell:10},{type:'MISSION',name:'拍攝點',x:350,z:-540,alt:90,dwell:3}])]);
+ S.cur=S.apps[0].id;toast('已載入 5 筆 DEMO 航班（含交叉航線與禁航區）。到「空域最佳化」執行分析');go(S.view==='analytics'?'analytics':'optimize')}
+
+/* ---------- 系統自我測試（在隔離沙箱內以真實運算執行；結束後還原所有資料） ---------- */
+const brute=(Pa,Pb)=>{const t0=Math.max(Pa.start,Pb.start),t1=Math.min(Pa.landing,Pb.landing);let n=0;for(let t=t0;t<=t1;t+=500){const a=posAt(Pa,t),b=posAt(Pb,t);if(a&&b&&Math.hypot(a.x-b.x,a.z-b.z)<CFG.hsep-1e-6&&Math.abs(a.alt-b.alt)<CFG.vsep-1e-6)n++}return n};
+function runTests(){const bk={apps:S.apps,rid:S.rid,aid:S.aid,alerts:S.alerts,recs:S.recs,seen:S.seen,clog:S.clog,cur:S.cur,cfg:clone(CFG),set:clone(S.set),opt:S.optRes,batch:S.batch,wps:S.wpSel,prev:V.prev},R=[];
+ S.noSave=1;Object.assign(CFG,CFG0());S.set={max:14,warn:70,maxAlt:150,minAlt:30,night:8};
+ const B=new Date();B.setDate(B.getDate()+1);B.setHours(14,0,0,0);const T14=B.getTime(),M=n=>n*MIN;let seq=0;
+ const reset=()=>{S.apps=[];S.clog=[];S.optRes=null;S.batch=null;S.wpSel=null;V.prev=null};
+ const mkA=(id,dr,f,t,mids,start,o)=>{o=o||{};const a=normApp({id,op:o.op||'TEST',acct:'t',drone:dr,name:'TEST '+id,pu:'t',from:f,to:t,start,alt:o.alt||80,status:o.st||'SUBMITTED',wps:mids||[],submitted:now()+(++seq)});S.apps.push(a);return a};
+ const T=(id,title,fn)=>{try{reset();const r=fn();R.push({id,title,pass:!!r.pass,detail:r.detail})}catch(e){R.push({id,title,pass:false,detail:'例外：'+e.message+' @'+(e.stack||'').split('\n')[1]})}};
+ const ids=a=>a.map(x=>x.id).join(',');
+ try{
+ T('TEST 01','單架：兩個中停點的完整航線計算',()=>{const a=mkA('T01','D1','P0','P3',[{type:'WAYPOINT',name:'W1',x:-300,z:200,alt:80},{type:'STOPOVER',name:'S1',x:-100,z:350,dwell:10},{type:'MISSION',name:'M1',x:100,z:450,alt:90,dwell:5},{type:'STOPOVER',name:'S2',x:400,z:500,dwell:8}],T14,{st:'APPROVED'}),P=planOf(a);
+  const stops=P.pts.filter(p=>p.type==='STOPOVER'),sumSeg=P.segs.filter(s=>s.kind==='fly').reduce((s,g)=>s+(g.t1-g.t0),0),sumDw=P.pts.reduce((s,p)=>s+p.dwell*MIN,0),indep=P.pts.slice(1).reduce((s,p,i)=>s+Math.hypot(p.x-P.pts[i].x,p.z-P.pts[i].z),0),
+  contig=P.segs.every((s,i)=>i===0||Math.abs(s.t0-P.segs[i-1].t1)<1),mid=(stops[0].arr+stops[0].dep)/2,E=evalCand(a,a.wps,a.start,[]);
+  const c1=stops.length===2,c2=Math.abs(P.landing-(T14+sumSeg+sumDw))<2,c3=stops.every(p=>Math.abs(p.dep-p.arr-p.dwell*MIN)<2)&&stops[0].dwell===10&&stops[1].dwell===8,c4=Math.abs(indep-P.dist)<.01,c5=contig,c6=occ(mid,mid+1,'','')===1,c7=P.pts.every((p,i)=>i===0||p.arr>=P.pts[i-1].dep),c8=E.feasible,c9=a.end===P.landing&&a.eta.length===a.wps.length;
+  return{pass:c1&&c2&&c3&&c4&&c5&&c6&&c7&&c8&&c9,detail:`航點 ${a.wps.length}、航段 ${P.legs.length}、總距離 ${Math.round(P.dist)}m（獨立加總 ${Math.round(indep)}m）；起飛 ${hh(T14)} 降落 ${hh(P.landing)}（獨立加總 ${hh(T14+sumSeg+sumDw)}）；中停1 ${hh(stops[0].arr)}–${hh(stops[0].dep)}、中停2 ${hh(stops[1].arr)}–${hh(stops[1].dep)}；中停期間容量占用=${occ(mid,mid+1,'','')}；可行=${c8}`}});
+ T('TEST 02','兩架相同水平航路（對飛）→ 高度分流',()=>{const a=mkA('T02a','D1','P1','P2',[],T14,{st:'APPROVED',alt:80}),b=mkA('T02b','D2','P2','P1',[],T14,{alt:80});const o=optimize(b),n0=brute(planOf(a),planOf(b)),r=o.rec,n1=r?brute(planOf(a),r.E.plan):-1;
+  return{pass:n0>0&&!!r&&r.key==='A'&&Math.abs(r.cz-80)>=CFG.vsep&&r.start===b.start&&n1===0&&!o.orig.feasible,detail:`原方案取樣衝突 ${n0} 點、引擎判定衝突 ${o.orig.E.conf.length} 架；系統建議 ${r?r.key+'（'+r.layer+' '+r.cz+'m，與原 80m 差 '+Math.abs(r.cz-80)+'m）':'無'}；調整後取樣衝突 ${n1} 點`}});
+ T('TEST 03','兩架同高度層、同時、同起降點 → 時間與航路衝突',()=>{const a=mkA('T03a','D1','P1','P2',[],T14,{st:'APPROVED',alt:80}),b=mkA('T03b','D2','P1','P2',[],T14,{alt:80});const o=optimize(b),cA=o.cands[0],r=o.rec,n1=r?brute(planOf(a),r.E.plan):-1;
+  return{pass:!o.orig.feasible&&o.orig.E.conf.length===1&&!cA.feasible&&!!r&&r.start>b.start&&n1===0,detail:`原方案衝突 ${o.orig.E.conf.map(c=>c.id+' '+hh(c.win[0].t0)+'–'+hh(c.win[c.win.length-1].t1)).join()}；僅改高度（方案A）${cA.feasible?'可行':'不可行（同點同時起飛爬升重疊）'}；系統建議 ${r?r.key+' '+r.mods.join('＋')+' +'+r.shift+'分（'+hh(r.start)+'）':'無'}；取樣衝突 ${n1}`}});
+ T('TEST 04','五架交叉航路（含兩處禁航區）→ 多機協調',()=>{const F=[['P2','P4'],['P4','P2'],['P1','P3'],['P5','P1'],['P0','P5']].map((p,i)=>mkA('T04'+i,'D'+i,p[0],p[1],[],T14,{alt:75}));
+  const pairs0=confPairs().size,res=optimizeAll(),ok=res.every(r=>r.rec),plans=res.filter(r=>r.rec).map(r=>({id:r.flight,P:r.rec.E.plan}));let bad=0;for(let i=0;i<plans.length;i++)for(let j=i+1;j<plans.length;j++)bad+=brute(plans[i].P,plans[j].P);
+  const zoneOK=res.every(r=>!r.rec||!zoneHits(r.rec.E.plan).length);
+  return{pass:pairs0>=1&&ok&&bad===0&&zoneOK&&res.length===5,detail:`原始申請衝突對 ${pairs0}；${res.map(r=>r.flight.slice(-2)+':'+(r.rec?r.rec.key+(r.rec.mods.length?'['+r.rec.mods.join('')+']':''):'NONE')).join(' ')}；建議方案兩兩取樣衝突合計 ${bad}；全部避開禁航區=${zoneOK}`}});
+ T('TEST 05','原航路穿越禁航區 → 自動繞行',()=>{const a=mkA('T05','D1','P1','P3',[{type:'WAYPOINT',name:'必經',x:-100,z:-250,alt:75}],T14,{alt:75});const E0=evalCand(a,a.wps,a.start,[]),base=a.wps.filter(w=>!w.auto),w=routeThrough(base,[],75),E1=evalCand(a,w,a.start,[],{cz:75});
+  let minD=Infinity;const g=E1.plan.geom;for(let i=1;i<g.length;i++)for(let k=0;k<=200;k++){const f=k/200,p={x:g[i-1].x+(g[i].x-g[i-1].x)*f,z:g[i-1].z+(g[i].z-g[i-1].z)*f};for(const z of ZONES)minD=Math.min(minD,Math.hypot(p.x-z.x,p.z-z.z)-(z.r+CFG.zbuf))}
+  const kept=base.every(b=>w.some(x=>x.id===b.id&&!x.auto)),autos=w.filter(x=>x.auto).length;
+  return{pass:E0.zone.length>=1&&E1.zone.length===0&&minD>=-1e-6&&kept&&autos>=1&&E1.feasible&&E1.plan.dist>E0.plan.dist,detail:`原航路進入 ${E0.zone.map(z=>z.zone).join('、')}；繞行後新增 ${autos} 個 AUTO 點，距禁航區緩衝邊界最近 ${minD.toFixed(1)}m（≥0 合格）；必經航點保留=${kept}；距離 ${Math.round(E0.plan.dist)}→${Math.round(E1.plan.dist)}m`}});
+ T('TEST 06','中停點位於限制區 → 拒絕不合理方案',()=>{const a=mkA('T06ok','D0','P0','P3',[],T14);const e=WP.add(a,'TOWER',{type:'STOPOVER',name:'禁區停靠',lat:LL(250,150).lat,lon:LL(250,150).lon,alt:0,dwell:10,note:''});
+  const b=mkA('T06','D1','P1','P2',[{type:'STOPOVER',name:'禁區停靠',x:-350,z:-100,dwell:10}],T14),R=check(b),zr=R.find(r=>r[0].startsWith('限制區')),o=optimize(b),still=b.wps.some(w=>w.name==='禁區停靠'&&!w.auto);
+  return{pass:!!e&&e.includes('拒絕')&&zr&&zr[1]===false&&o.none&&still&&o.rec===null,detail:`編輯器拒絕：「${e}」；匯入資料檢查：${zr[2].slice(0,60)}…；最佳化結果 ${o.none?'NO FEASIBLE ROUTE':'有方案'}；中停點未被自動移動=${still}`}});
+ T('TEST 07','塔台把起飛時間 14:00 → 14:15，整條航路時間重算',()=>{const a=mkA('T07','D1','P1','P2',[{type:'WAYPOINT',name:'W1',x:-300,z:-580,alt:75},{type:'STOPOVER',name:'S1',x:0,z:-560,dwell:10}],T14,{st:'APPROVED',alt:75});const P0=planOf(a),old=P0.pts.map(p=>[p.arr,p.dep]),oldL=P0.landing;
+  const r=publishAdjust(a,T14+M(15),ADJ_REASONS[0],'測試',null),pe=a.pend,eta=r.rec.eta;
+  const shifted=eta.every((e,i)=>e.arr===old[i][0]+M(15)&&e.dep===old[i][1]+M(15)),c2=pe.end===oldL+M(15)&&r.preview.P1.landing===oldL+M(15),c3=a.start===T14&&a.ucs==='PENDING CONFIRMATION'&&a.adj.length===1,rc=a.adj[0],c4=rc.orig===T14&&rc.prev===T14&&rc.start===T14+M(15)&&!!rc.reason&&!!rc.by&&rc.status==='PENDING CONFIRMATION'&&rc.userT==null&&rc.t>0;
+  return{pass:r.ok&&shifted&&c2&&c3&&c4,detail:`建議 ${hh(T14)}→${hh(T14+M(15))}；${eta.length} 個航點抵達／離開時間皆 +15 分=${shifted}；降落 ${hh(oldL)}→${hh(pe.end)}；正式排程仍為 ${hh(a.start)}（未確認前不生效）；紀錄欄位完整=${c4}`}});
+ T('TEST 08','使用者確認新起飛時間 → 資料狀態更新',()=>{const a=mkA('T08','D1','P1','P2',[{type:'STOPOVER',name:'S1',x:0,z:-560,dwell:10}],T14,{st:'APPROVED',alt:75});const old=planOf(a).pts.map(p=>p.arr);publishAdjust(a,T14+M(15),ADJ_REASONS[1],'',null);
+  const ok=userReply(a,1,'ACCEPTED','OK','USER_PORTAL_SIM'),r=a.adj[0],sch=API.getFlightSchedules().find(s=>s.src==='T08');
+  const c=ok&&a.start===T14+M(15)&&a.orig.start===T14&&a.ucs==='ACCEPTED'&&r.status==='ACCEPTED'&&r.userT>0&&a.pend===null&&a.eta.every((e,i)=>e.arr===old[i]+M(15))&&sch&&sch.s===T14+M(15)&&sch.e===a.end;
+  return{pass:!!c,detail:`正式起飛 ${hh(a.start)}（原始 ${hh(a.orig.start)} 保留）；狀態 ${a.ucs}；紀錄狀態 ${r.status}、確認時間已記錄=${r.userT>0}；核准排程 API 已採用新時段 ${sch?hh(sch.s)+'–'+hh(sch.e):'無'}；ETA 已重算`}});
+ T('TEST 09','使用者提出異議 → 塔台可查看異議紀錄',()=>{const a=mkA('T09','D1','P1','P2',[],T14,{st:'APPROVED',alt:75});publishAdjust(a,T14+M(30),ADJ_REASONS[2],'請配合',null);const ok=userReply(a,1,'DISPUTED','客戶現場 14:30 無法配合','USER_PORTAL_SIM'),d=disputes();
+  return{pass:ok&&a.ucs==='DISPUTED'&&a.start===T14&&a.pend===null&&d.length===1&&d[0].a.id==='T09'&&d[0].r.userNote.includes('客戶')&&d[0].r.status==='DISPUTED'&&a.adj[0].userT>0,detail:`狀態 ${a.ucs}；正式排程維持 ${hh(a.start)}；塔台異議清單 ${d.length} 筆：「${d[0]&&d[0].r.userNote}」；使用者回覆時間已記錄`}});
+ T('TEST 10','多架重新排程後，所有受影響航班重新檢查',()=>{const X=mkA('T10x','D1','P1','P2',[],T14,{st:'APPROVED',alt:75}),Y=mkA('T10y','D2','P2','P1',[],T14+M(40),{st:'APPROVED',alt:75}),Z=mkA('T10z','D3','P0','P5',[],T14,{st:'APPROVED',alt:75}),W=mkA('T10w','D4','P4','P3',[],T14,{st:'SUBMITTED',alt:100});
+  const r=publishAdjust(X,T14+M(20),ADJ_REASONS[0],'',null);Y.start=T14+M(20);recompute(Y);/* 其他航班在建議確認前改到同時段（模擬並行變更） */
+  const before=confPairs();userReply(X,1,'ACCEPTED','','USER_PORTAL_SIM');const lg=S.clog[S.clog.length-1],rows=recheckAll('T10x',before,'測試').rows,ry=rows.find(x=>x.id==='T10y'),rz=rows.find(x=>x.id==='T10z');
+  const all=['T10x','T10y','T10z','T10w'];
+  return{pass:r.ok&&lg.checked.length===4&&all.every(i=>lg.checked.includes(i))&&lg.affected.includes('T10x')&&lg.affected.includes('T10y')&&!lg.affected.includes('T10z')&&lg.newConf.includes('T10x|T10y')&&ry&&!ry.ok&&ry.conf.includes('T10x')&&rz&&rz.ok&&X.status==='REVIEWING',detail:`重新檢查 ${lg.checked.length} 架（${lg.checked.join('、')}）；受影響：${lg.affected.join('、')}；新衝突對 ${lg.newConf.join('、')}；T10y 結果 ${ry&&ry.ok?'通過':'衝突 '+(ry&&ry.conf)}；T10z 通過=${rz&&rz.ok}；T10x 確認後重新檢查未通過 → ${X.status}`}});
+ T('TEST 11','完全沒有可行航路 → NO FEASIBLE ROUTE',()=>{const blk=mkA('T11b','D9','P2','P3',[{type:'STOPOVER',name:'佔用P1',x:PADS.P1.x,z:PADS.P1.z,dwell:400}],T14,{st:'APPROVED',alt:75}),c=mkA('T11c','D1','P1','P2',[],T14+M(10),{alt:75}),o=optimize(c),bad=o.cands.every(x=>!x.feasible);
+  return{pass:o.none&&o.rec===null&&bad&&!o.orig.feasible&&o.reasons.length>0&&o.reasons.join().includes('T11b')&&noFeasible(o,c).includes('NO FEASIBLE ROUTE'),detail:`原申請/A/B/C/D 全部不可行=${bad}；搜尋上限 +${CFG.maxShift} 分（blocker 地面停留 400 分）；未放寬任何限制；原因：${o.reasons.slice(0,2).join('；')}`}});
+ T('TEST 12','重新整理（儲存→重新載入）後航班與調整紀錄不遺失',()=>{const a=mkA('T12','D1','P1','P2',[{type:'WAYPOINT',name:'W1',x:-300,z:-580,alt:75},{type:'STOPOVER',name:'S1',x:0,z:-560,dwell:10}],T14,{st:'APPROVED',alt:75}),b=mkA('T12b','D2','P2','P1',[],T14,{alt:80});
+  publishAdjust(a,T14+M(15),ADJ_REASONS[0],'x',null);userReply(a,1,'ACCEPTED','好','USER_PORTAL_SIM');publishAdjust(a,T14+M(45),ADJ_REASONS[1],'y',null);const o=optimize(b);applyCand(b,o.rec,o);
+  const snap=x=>JSON.stringify({id:x.id,s:x.start,e:x.end,o:x.orig,w:x.wps,adj:x.adj,ucs:x.ucs,pend:x.pend,opt:x.opt,eta:x.eta,st:x.status}),want=S.apps.map(snap),KEYT='uas_tower_selftest';
+  localStorage.setItem(KEYT,JSON.stringify(serializeState()));S.apps=[];S.clog=[];hydrate(JSON.parse(localStorage.getItem(KEYT)));localStorage.removeItem(KEYT);const got=S.apps.map(snap);
+  return{pass:want.length===2&&got.length===2&&want.every((w,i)=>w===got[i])&&S.apps[0].adj.length===2&&S.apps[0].orig.start===T14&&S.apps[0].ucs==='PENDING CONFIRMATION',detail:`儲存 ${want.length} 架 → 重新載入 ${got.length} 架；航點／原始時間／調整紀錄（${S.apps[0].adj.length} 筆）／使用者確認狀態／最佳化紀錄逐欄位比對一致=${want.every((w,i)=>w===got[i])}（以正式 saveS／loadS 同一條序列化路徑執行）`}});
+ }finally{S.apps=bk.apps;S.rid=bk.rid;S.aid=bk.aid;S.alerts=bk.alerts;S.recs=bk.recs;S.seen=bk.seen;S.clog=bk.clog;S.cur=bk.cur;Object.assign(CFG,bk.cfg);S.set=bk.set;S.optRes=bk.opt;S.batch=bk.batch;S.wpSel=bk.wps;V.prev=bk.prev;S.noSave=0;V.wsig=null}
+ return R}
+function runTestsUI(){S.testRes=runTests();S.testAt=now();go('test')}
+VIEWS.test=function(){const R=S.testRes,p=R?R.filter(x=>x.pass).length:0;return`<div class="p"><h3>系統自我測試（TEST 01–12）</h3><p class="note">測試在隔離沙箱內以真實運算引擎執行（建立暫時航班、實際計算、獨立取樣驗證），不寫入正式資料，結束後還原目前所有資料與參數（測試使用預設參數）。「重新整理」測試以正式的序列化／還原函式驗證；真正重新載入網頁的驗證見交付報告。</p><button class="btn pri" onclick="runTestsUI()">執行全部測試</button>${R?` <span class="${p===R.length?'ok':'cr'}">${p} / ${R.length} 通過</span> <span class="note">${dd(S.testAt)} ${hh(S.testAt)}</span>`:''}</div>${R?`<div class="p"><div class="tw"><table><tr><th>測試</th><th>項目</th><th>結果</th><th>運算細節</th></tr>${R.map(x=>`<tr><td class="mono">${x.id}</td><td>${esc(x.title)}</td><td>${x.pass?'<span class="b ok">PASS</span>':'<span class="b cr">FAIL</span>'}</td><td class="note">${esc(x.detail)}</td></tr>`).join('')}</table></div></div>`:''}`};
+function serializeState(){return{v:DV,apps:S.apps,rid:S.rid,alerts:S.alerts,aid:S.aid,recs:S.recs,set:S.set,cfg:CFG,clog:S.clog||[]}}
+window.UAS_TEST={runTests,optimize,confPairs,planOf};
+
 /* ===== 08 啟動 ===== */
 loadS();bridgeIn();bridgeAir();derive();evalAlerts();init3d();addEventListener('beforeunload',saveS);simTog(0);go('overview');frame();
-BR.on(bridgeSync);setInterval(bridgeSync,3000);setInterval(()=>{if(document.hidden)return;derive();evalAlerts();saveS();$('#clk').textContent=new Date().toLocaleString('zh-TW',{hour12:false});const b=$('#bell');b.textContent='通知 '+openAl();b.classList.toggle('hot',openAl()>0);refresh()},1500);
+BR.on(bridgeSync);setInterval(bridgeSync,3000);setInterval(()=>{if(document.hidden)return;derive();evalAlerts();saveS();$('#clk').textContent=new Date().toLocaleString('zh-TW',{hour12:false});hdrAdj();const b=$('#bell');b.textContent='通知 '+openAl();b.classList.toggle('hot',openAl()>0);refresh()},1500);
 </script></body></html>
