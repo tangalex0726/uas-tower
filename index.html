@@ -68,7 +68,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const PADS={P0:{n:'塔台基地',x:0,z:0},P1:{n:'西南場站',x:-700,z:-600},P2:{n:'東南場站',x:650,z:-500},P3:{n:'東北場站',x:700,z:600},P4:{n:'西北場站',x:-600,z:550},P5:{n:'北部補給點',x:0,z:800}};
 const ZONES=[{id:'RA-01',n:'學校/醫院禁航區',x:250,z:150,r:180,k:'禁航區'},{id:'RA-02',n:'電廠限制區',x:-350,z:-100,r:140,k:'限制區'}];
 const ST={normal:['正常','ok','#4BD49B'],warning:['警戒','wn','#F5BD55'],critical:['異常','cr','#FF6877'],ground:['地面待命','bl','#49B8FF']};
-const ATYPE={LOW_BATTERY:'低電量',LINK_WEAK:'通訊品質下降',LINK_LOST:'連線異常（通訊中斷）',RESTRICTED:'進入限制區',ROUTE_DEV:'航線偏離',ALT:'高度異常',CAP:'空域容量超限',TLM_STALE:'遙測資料過期',SRC:'資料來源異常'};
+const ATYPE={LOW_BATTERY:'低電量',LINK_WEAK:'通訊品質下降',LINK_LOST:'連線異常（通訊中斷）',RESTRICTED:'進入限制區',ROUTE_DEV:'航線偏離',ALT:'高度異常',CAP:'空域容量超限',TLM_STALE:'遙測資料過期',SRC:'資料來源異常',CONFLICT:'航班排程衝突',TEST:'硬體測試警報'};
 const AST={SUBMITTED:['已送出','wn'],REVIEWING:['審核中','bl'],NEEDS_REVISION:['待補件/修改','bl'],APPROVED:['已核准(排程)','ok'],REJECTED:['已拒絕','cr'],WAITLISTED:['候補','wn'],CANCELLED:['已取消',''],COMPLETED:['已完成','ok']};
 const OPEN_ST=['SUBMITTED','REVIEWING','WAITLISTED'];
 const OLD_ST={PENDING:'SUBMITTED',CHANGE:'NEEDS_REVISION',WAITLIST:'WAITLISTED',DONE:'COMPLETED'};
@@ -152,6 +152,8 @@ function evalAlerts(){const A={},add=(d,type,sev)=>{A[d.src+':'+d.id+':'+type]={
  for(const d of S.T){if(d.ground||d.src!=='LIVE')continue;if(d.bat<25)add(d,'LOW_BATTERY',d.bat<15?'CRITICAL':'WARNING');if(d.link==='weak')add(d,'LINK_WEAK','WARNING');if(d.link==='lost')add(d,'LINK_LOST','CRITICAL');
   if(d.bad&&d.link!=='lost')add(d,'TLM_STALE','WARNING');if(d.zone)add(d,'RESTRICTED','CRITICAL');if(d.off>150)add(d,'ROUTE_DEV','WARNING');if(d.alt>S.set.maxAlt||d.alt<S.set.minAlt)add(d,'ALT','WARNING')}
  const c=cap();if(c.p*100>=S.set.warn)A['SYSTEM::CAP']={d:{id:'',src:'SYSTEM',x:0,z:0,alt:0},type:'CAP',sev:c.p>=1?'CRITICAL':'WARNING',pos:'—'};
+ for(const[k,w]of confPairs()){if(w[w.length-1].t1<now())continue;const ids=k.split('|'),both=ids.every(i=>(API.getApplicationById(i)||{}).status==='APPROVED');
+  A['SYSTEM:'+k+':CONFLICT']={d:{id:ids.join(' × '),src:'SYSTEM'},type:'CONFLICT',sev:both?'CRITICAL':'WARNING',pos:hh(w[0].t0)+' @'+Math.round(w[0].alt)+'m'}}
  for(const[k,v]of Object.entries(A)){if(!S.seen[k]){S.seen[k]=1;S.alerts.unshift({id:'EVT-'+String(++S.aid).padStart(4,'0'),key:k,time:now(),src:v.d.src,drone:v.d.id,type:v.type,sev:v.sev,status:'OPEN',who:'—',log:[],rec:0,last:v.pos});if(v.sev==='CRITICAL')toast('CRITICAL：'+(v.d.id||'空域')+' '+ATYPE[v.type])}
   else{const a=S.alerts.find(a=>a.key===k&&!a.rec);if(a){if(v.sev==='CRITICAL'&&a.sev!=='CRITICAL'){a.sev='CRITICAL';a.log.push(hh(now())+' 升級為 CRITICAL')}if(v.type!=='LINK_LOST')a.last=v.pos}}}
  for(const k of Object.keys(S.seen))if(!A[k]){delete S.seen[k];S.alerts.filter(a=>a.key===k&&!a.rec).forEach(a=>{a.rec=now();a.log.push(hh(now())+' 異常條件消失，已恢復')})}}
@@ -238,7 +240,7 @@ overview(){const c=cap(),n=s=>S.apps.filter(r=>r.status===s).length,ap=S.apps.fi
 monitor(){const ap=S.apps.filter(a=>a.status==='APPROVED');return`<div class="mon"><div class="map" id="slot"></div><div class="col"><div id="dv">${detail()}${capPanel()}</div><div class="p"><h3>已核准排程（無遙測＝尚未飛行）</h3>${ap.map(a=>`<div class="row"><span>${hh(a.start)} ${esc(a.drone)}</span><span>${a.from}→${a.to}</span></div>`).join('')||'<p class="note">無</p>'}</div><div class="p"><h3>位置資料說明</h3><p class="note">尚未串接真實遙測。飛行器位置依「已核准申請的起飛–結束時段」沿起降點直線推估（藍色菱形＝排程推估），不是真實位置；LIVE 遙測串接後才會以錐形標示。</p></div></div></div>`},
 request(){const q=API.getApplicationById(S.cur),k=S.rq.toLowerCase(),L=S.apps.filter(a=>(S.rf==='ALL'||a.status===S.rf)&&(!k||(a.id+a.op+a.drone+a.name).toLowerCase().includes(k)));
  return`<div class="ov" style="grid-template-columns:1fr 480px"><div class="col"><div class="p"><h3>申請列表（來源：操作人員端；目前為本機 DEMO）</h3><div class="g4" style="grid-template-columns:200px 1fr;margin-bottom:8px"><select onchange="S.rf=this.value;go('request')"><option value="ALL">全部狀態</option>${Object.keys(AST).map(s=>`<option value="${s}" ${S.rf===s?'selected':''}>${AST[s][0]}</option>`).join('')}</select><input placeholder="搜尋編號/操作人/機號/任務（按 Enter）" value="${esc(S.rq)}" onchange="S.rq=this.value;go('request')"></div><div class="tw"><table><tr><th>申請編號</th><th>操作人/帳號</th><th>機號</th><th>任務</th><th>起降</th><th>時段</th><th>高度</th><th>狀態</th><th>起飛調整</th></tr>${L.map(a=>`<tr class="c ${a.id===S.cur?'sel':''}" onclick="S.cur='${a.id}';go('request')"><td class="mono">${a.id}${a.demo?' <span class="b sm">DEMO</span>':''}${a.via?' <span class="b bl">飛手端</span>':''}</td><td>${esc(a.op)}<br><span class="note">${esc(a.acct)}</span></td><td class="mono">${esc(a.drone)}</td><td>${esc(a.name)}</td><td>${a.from}→${a.to}</td><td class="n">${hh(a.start)}–${hh(a.end)}</td><td class="n">${a.alt}m</td><td>${sb(a.status)}</td><td>${adjBadge(a)}</td></tr>`).join('')||'<tr><td colspan="9" class="empty">沒有符合的申請。後端尚未建立，可於下方匯入 JSON 測試。</td></tr>'}</table></div></div>
- ${adjPanel()}<div class="p"><h3>接收申請（暫以 JSON 匯入；每筆皆驗證起降點、時間與高度）</h3><textarea id="imp" rows="4" placeholder='[{"op":"北辰測繪","acct":"op001","drone":"UAS-011","name":"航測","pu":"測繪","from":"P0","to":"P3","start":"2026-12-10T09:00","alt":100}]'></textarea><button class="btn pri" style="margin-top:6px" onclick="impJ()">匯入申請</button><button class="btn" onclick="openNewFlight('TOWER')">＋新增申請</button><button class="btn" onclick="demoScenario()">載入 DEMO 多機情境</button> </div></div>
+ ${adjPanel()}<div class="p"><h3>接收申請（暫以 JSON 匯入；每筆皆驗證起降點、時間與高度）</h3><textarea id="imp" rows="4" placeholder='[{"op":"北辰測繪","acct":"op001","drone":"UAS-011","name":"航測","pu":"測繪","from":"P0","to":"P3","start":"${toLI(now()+864e5)}","alt":100}]'></textarea><button class="btn pri" style="margin-top:6px" onclick="impJ()">匯入申請</button><button class="btn" onclick="openNewFlight('TOWER')">＋新增申請</button><button class="btn" onclick="demoScenario()">載入 DEMO 多機情境</button> </div></div>
  <div class="col">${q?reqDetail(q):'<div class="p"><h3>申請詳細資料</h3><p class="note">點擊左側申請以檢視、檢查並審核。</p></div>'}</div></div>`},
 airspace(){const s=S.set,c=cap(),n0=Math.floor(now()/HR)*HR,bars=[];for(let i=0;i<12;i++){const h=n0+i*HR,u=occ(Math.max(h,now()),h+HR),l=limitAt(h);bars.push({h,u,l,p:u/l})}const good=bars.filter(b=>b.p<.6).map(b=>hh(b.h));
  return`<div style="display:grid;grid-template-columns:340px 1fr;gap:8px"><div class="p"><h3>容量設定（同時段、同空域；不限制登記無人機總數）</h3><label>最大同時飛行數（日間 06–18）</label><input id="s_max" type="number" min="1" value="${s.max}"><label>夜間最大同時飛行數</label><input id="s_ni" type="number" min="1" value="${s.night}"><label>警戒比例 (%)</label><input id="s_wn" type="number" value="${s.warn}"><label>最大高度 (m)</label><input id="s_hi" type="number" value="${s.maxAlt}"><label>最低高度 (m)</label><input id="s_lo" type="number" value="${s.minAlt}"><button class="btn pri" style="margin-top:10px;width:100%" onclick="saveSet()">套用設定</button><button class="btn" style="margin-top:6px;width:100%" onclick="resetAll()">清除本機 DEMO 資料（需確認）</button></div>
@@ -253,7 +255,7 @@ function simPanel(){const pads=Object.entries(PADS).map(([k,p])=>`<option value=
  <p class="note" style="margin-top:8px">對選取的模擬機：</p>${[['takeoff','起飛'],['land','降落'],['weak','通訊弱'],['lost','通訊中斷'],['ok','通訊恢復']].map(c=>`<button class="a" onclick="simCmd('${c[0]}')">${c[1]}</button>`).join('')}`:`<button class="btn pri" onclick="simTog(1)">啟動模擬模式</button><p class="note" style="margin-top:6px">未啟動時，無資料即顯示空白，不自動以模擬填補。</p>`}</div>`}
 const LIVEV={overview:1,alert:1};
 function go(v){S.view=v;$$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));$('#view').innerHTML=VIEWS[v]();const sl=$('#slot');if(sl)sl.append(MAP);if(v==='record')rec()}
-function refresh(){if(S.view==='monitor'){const d=$('#dv');if(d)d.innerHTML=detail()+capPanel();return}if(!LIVEV[S.view])return;const v=$('#view'),y=v.scrollTop;document.body.append(MAP);v.innerHTML=VIEWS[S.view]();const n=$('#slot');if(n)n.append(MAP);v.scrollTop=y}
+function refresh(){if(S.view==='monitor'){const d=$('#dv');if(d)d.innerHTML=detail()+capPanel();return}if(!LIVEV[S.view])return;const v=$('#view'),y=v.scrollTop;document.body.append(MAP);v.innerHTML=VIEWS[S.view]();const n=$('#slot');if(n)n.append(MAP);else MAP.remove();v.scrollTop=y}
 
 /* ===== 07 操作 ===== */
 function impJ(){let a;try{a=JSON.parse($('#imp').value)}catch(e){return toast('JSON 格式錯誤')}if(!Array.isArray(a))a=[a];const[n,b]=API.importApplications(a);toast('已接收 '+n+' 筆；拒絕 '+b+' 筆（需 drone、起降點 P0–P5 且不同、合法 start 時間）');go('request')}
@@ -790,13 +792,20 @@ window.UAS_TEST={runTests,optimize,confPairs,planOf};
 loadS();bridgeIn();bridgeAir();derive();evalAlerts();init3d();addEventListener('beforeunload',saveS);simTog(0);go('overview');frame();
 BR.on(bridgeSync);setInterval(bridgeSync,3000);setInterval(()=>{if(document.hidden)return;derive();evalAlerts();saveS();$('#clk').textContent=new Date().toLocaleString('zh-TW',{hour12:false});hdrAdj();const b=$('#bell');b.textContent='通知 '+openAl();b.classList.toggle('hot',openAl()>0);refresh()},1500);
 </script><script>
-/* UAS CONTROL CENTER · AT32 通訊（階段一：連線、心跳、斷線判定、狀態同步）
-   以一般 <script> 載入在塔台主程式「之後」，直接使用塔台的 S、OPEN_ST、cap()、now()、toast()，不改動任何既有函式。
-   需要 Chrome / Edge，且網址為 https 或 localhost。 */
+/* UAS CONTROL CENTER · AT32 通訊（完整版：連線、狀態同步、警報、任務選取、實體按鍵）
+   以一般 <script> 載入在塔台主程式「之後」，直接使用塔台的資料與函式。
+   需要 Chrome / Edge，建議以 localhost 或 https 開啟。 */
 (() => {
-const BAUD = 115200, HB_MS = 1000, DEAD_MS = 3000, MAXBUF = 256;
-const A = { port: null, reader: null, writer: null, loop: null, run: false, want: false, seq: 0, lastRx: 0, fw: '',
-            needSync: true, bad: 0, sent: {}, log: [], hw: '', buf: '', ticks: 0, prev: '', info: '' };
+const BAUD = 115200, DEAD_MS = 3000, TICK_MS = 250, GAP_MS = 15, MAXBUF = 256, BOARD_ALERTS = 8;
+/* 開啟序列埠後先靜默超過 3 秒：讓板子判定斷線並清掉上一次的舊資料，之後的心跳會讓它重新要求完整狀態 */
+const QUIET_MS = 3300;
+const TASK_CODE = { SUBMITTED: 1, REVIEWING: 2, NEEDS_REVISION: 3, APPROVED: 4, REJECTED: 5, WAITLISTED: 6, CANCELLED: 7, COMPLETED: 8 };
+const SEV = { INFO: 1, WARNING: 2, CRITICAL: 3 };
+const PAGE = ['無人機編號', '待處理任務數', '空域負載 %', '任務識別碼'];
+
+const A = { port: null, reader: null, writer: null, loop: null, run: false, want: false, timer: null, pump: null,
+  seq: 0, bzSeq: Math.floor(Math.random() * 60000), lastRx: 0, fw: '', bad: 0, log: [], hw: '', buf: '', ticks: 0, prev: '', info: '',
+  queue: [], sent: {}, board: new Map(), stat: null, task: null, seenCur: null, page: 0, quietUntil: 0 };
 const $e = id => document.getElementById(id), enc = new TextEncoder(), dec = new TextDecoder();
 
 /* ---- 協定：TYPE,欄位*HH\n ，HH = * 之前所有字元的 XOR ---- */
@@ -810,53 +819,135 @@ function parse(line) {
 }
 const levelOf = pct => pct >= 100 ? 3 : pct >= 80 ? 2 : pct >= 60 ? 1 : 0;   // 等級門檻 60 / 80 / 100
 const state = () => !A.port ? 'OFF' : !A.lastRx ? 'WAIT' : (now() - A.lastRx < DEAD_MS ? 'ON' : 'LOST');
+const d4 = s => (String(s || '').match(/\d+/g) || ['0']).join('').slice(-4).padStart(4, '0');
 
-const log = (d, t) => { A.log.push(new Date().toLocaleTimeString('zh-TW', { hour12: false }) + ' ' + d + ' ' + t); if (A.log.length > 40) A.log.shift(); drawPanel(); };
+const log = (d, t) => { A.log.push(new Date().toLocaleTimeString('zh-TW', { hour12: false }) + ' ' + d + ' ' + t); if (A.log.length > 60) A.log.shift(); drawPanel(); };
+
+/* ---- 傳送：排隊並間隔送出，避免塞爆板子的接收緩衝區 ---- */
 function send(body) {
-  if (!A.writer) return false;
+  if (!A.writer || now() < A.quietUntil) return false;
+  A.queue.push(body); pumpQueue(); return true;
+}
+function pumpQueue() {
+  if (A.pump || !A.writer) return;
+  const body = A.queue.shift(); if (body === undefined) return;
   const f = frame(body); log('TX', f.trim());
   A.writer.write(enc.encode(f)).catch(e => { toast('AT32 寫入失敗：' + e.message); close(false); });
-  return true;
+  A.pump = setTimeout(() => { A.pump = null; pumpQueue(); }, GAP_MS);
 }
 
-/* ---- 接收：只有「檢查碼正確且類型已知」的訊息能刷新連線時間 ---- */
+/* 板子清空了資料（開機或重新連線）：下一輪全部重送 */
+function resetSync() { A.sent = {}; A.board = new Map(); A.stat = null; A.queue = []; }
+
+/* ---- 接收 ---- */
 function onLine(line) {
   const r = parse(line);
   if (r.err) { A.bad++; log('RX✗', line + '  (' + r.err + ')'); return; }
   const f = r.body.split(','), t = f[0];
-  if (!['HEARTBEAT', 'SYSTEM_READY', 'ACK', 'ERR', 'HARDWARE_STATUS'].includes(t)) { A.bad++; log('RX✗', line + '  (UNKNOWN_TYPE)'); return; }
+  if (!['HEARTBEAT', 'SYSTEM_READY', 'ACK', 'ERR', 'HARDWARE_STATUS', 'BUTTON_EVENT', 'TASK_SELECT', 'ALERT_ACK'].includes(t)) { A.bad++; log('RX✗', line + '  (UNKNOWN_TYPE)'); return; }
   log('RX', line);
   A.lastRx = now();
-  if (t === 'SYSTEM_READY') { A.fw = f[1] || ''; A.needSync = true; }      // AT32 剛開機或重新連線：要重送完整狀態
-  if (t === 'HARDWARE_STATUS') A.hw = r.body;
+  if (t === 'SYSTEM_READY') { A.fw = f[1] || ''; resetSync(); }
+  else if (t === 'ERR' && f[1] === 'CHECKSUM') { A.sent = {}; for (const k of A.board.keys()) A.board.set(k, ''); }
+  else if (t === 'HARDWARE_STATUS') { A.hw = r.body; drawPanel(); }
+  else if (t === 'BUTTON_EVENT') { if (f[1] === '1') { A.page = +f[3] & 3; drawPanel(); toast('AT32 按鍵 1：顯示 PAGE ' + (A.page + 1) + ' ' + PAGE[A.page]); } }
+  else if (t === 'TASK_SELECT') selectTask(f[1] === 'PREV' ? -1 : 1);
+  else if (t === 'ALERT_ACK') ackFromBoard(+f[1]);
 }
 
-/* ---- 由塔台實際資料產生狀態；只在內容改變時才送，重新同步時全部重送 ---- */
+/* ---- 實體按鍵動作 ---- */
+const pendingTasks = () => S.apps.filter(a => OPEN_ST.includes(a.status)).sort((a, b) => a.submitted - b.submitted || a.id.localeCompare(b.id));
+function selectTask(step) {
+  const L = pendingTasks(); if (!L.length) return toast('目前沒有待處理任務');
+  const i = L.findIndex(a => a.id === A.task);
+  A.task = L[i < 0 ? 0 : (i + step + L.length) % L.length].id;
+  S.cur = A.seenCur = A.task; S.wpSel = null; V.wsig = null;
+  const draft = $e('imp') ? $e('imp').value : '';
+  go('request');
+  if (draft && $e('imp')) $e('imp').value = draft;
+  toast('AT32 選取任務 ' + A.task);
+  pushState();
+}
+const alertCode = a => ((parseInt(String(a.id).replace(/\D/g, ''), 10) || 1) - 1) % 9999 + 1;
+function ackFromBoard(code) {
+  const a = S.alerts.find(x => alertCode(x) === code && x.status === 'OPEN'); if (!a) return;
+  a.status = 'ACKNOWLEDGED'; a.who = 'AT32 實體按鍵'; a.log.push(hh(now()) + ' 由 AT32 按鍵 3 確認');
+  saveS(); toast('AT32 已確認警報 ' + a.id);
+  if (S.view === 'alert') go('alert');
+}
+
+/* ---- 由塔台實際資料產生狀態；只在內容改變時才送 ---- */
+function sendIfChanged(key, body) { if (A.sent[key] !== body && send(body)) A.sent[key] = body; }
+
+function pushAlerts() {
+  const live = S.alerts.filter(a => a.status !== 'RESOLVED' && !(a.rec && a.status !== 'OPEN'));
+  /* 板子最多存 8 筆：未讀優先、舊的優先，再依建立時間由舊到新傳送 */
+  const pick = live.slice().sort((a, b) => (a.status !== 'OPEN') - (b.status !== 'OPEN') || a.time - b.time)
+    .slice(0, BOARD_ALERTS).sort((a, b) => a.time - b.time);
+  const want = new Map(pick.map(a => {
+    const kind = a.rec ? 3 : a.type === 'CONFLICT' ? 2 : ['RESTRICTED', 'ROUTE_DEV', 'ALT', 'CAP', 'TEST'].includes(a.type) ? 1 : 3;
+    const code = alertCode(a);
+    return [code, 'ALERT,' + code + ',' + (SEV[a.sev] || 2) + ',' + kind + ',' + (a.status === 'OPEN' ? 0 : 1)];
+  }));
+  for (const code of [...A.board.keys()]) if (!want.has(code) && send('ALERT_CLEAR,' + code)) A.board.delete(code);
+  for (const [code, body] of want) if (A.board.get(code) !== body && send(body)) A.board.set(code, body);
+}
+
 function pushState() {
-  const pend = Math.min(9999, S.apps.filter(a => OPEN_ST.includes(a.status)).length);
-  const sub = Math.min(pend, S.apps.filter(a => a.status === 'SUBMITTED').length);
+  if (state() !== 'ON') return;
+  sendIfChanged('sys', 'SYSTEM_STATUS,' + (toastErr ? 1 : (typeof THREE === 'undefined' || !gl) ? 2 : 0));
+
+  const L = pendingTasks(), pend = Math.min(9999, L.length);
+  sendIfChanged('count', 'TASK_COUNT,' + pend + ',' + Math.min(pend, L.filter(a => a.status === 'SUBMITTED').length));
+
+  if (S.cur !== A.seenCur) { A.seenCur = S.cur; if (L.some(a => a.id === S.cur)) A.task = S.cur; }
+  if (!L.some(a => a.id === A.task)) A.task = L.length ? L[0].id : null;
+  const i = L.findIndex(a => a.id === A.task), task = i < 0 ? null : L[i];
+  sendIfChanged('task', 'TASK_SELECTED,' + (task ? d4(task.id) : '0000') + ',' + Math.min(9999, i + 1) + ',' + pend);
+
+  const picked = S.sel && S.T.find(x => x.uid === S.sel);       // 3D 空域點選的飛行器優先
+  sendIfChanged('drone', 'DRONE_ID,' + (picked ? d4(picked.id) + ',A' : (task ? d4(task.drone) : '0000') + ',T'));
+
   const c = cap(), pct = Math.max(0, Math.min(100, Math.round(Number.isFinite(c.p) ? c.p * 100 : 0)));
-  for (const b of ['TASK_COUNT,' + pend + ',' + sub, 'AIRSPACE_LOAD,' + pct + ',' + levelOf(pct)]) {
-    const k = b.split(',')[0];
-    if (A.sent[k] !== b && send(b)) A.sent[k] = b;
+  sendIfChanged('load', 'AIRSPACE_LOAD,' + pct + ',' + levelOf(pct));
+
+  if (A.stat) for (const a of S.apps) {
+    const old = A.stat.get(a.id);
+    if (old && old !== a.status) send('TASK_STATUS,' + d4(a.id) + ',' + TASK_CODE[a.status]);
   }
+  A.stat = new Map(S.apps.map(a => [a.id, a.status]));
+
+  pushAlerts();
 }
 
+/* ---- 計時：用 Worker 驅動，分頁在背景時心跳也不會被瀏覽器大幅延後 ---- */
+function startTimer(fn) {
+  try {
+    const url = URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),' + TICK_MS + ')'], { type: 'text/javascript' }));
+    const w = new Worker(url); w.onmessage = fn; URL.revokeObjectURL(url);
+    return () => w.terminate();
+  } catch { const id = setInterval(fn, TICK_MS); return () => clearInterval(id); }
+}
 function tick() {
-  if (!A.port) return;
-  send('HEARTBEAT,' + (++A.seq));
+  if (!A.port || now() < A.quietUntil) return;
+  if (A.ticks % 4 === 0) {                       // 每 1 秒
+    send('HEARTBEAT,' + (A.seq = (A.seq + 1) % 1e9));
+    if (document.hidden) { derive(); evalAlerts(); }
+  }
+  if (A.ticks % 20 === 10) send('HW_QUERY');     // 每 5 秒
+  A.ticks++;
   const s = state();
-  if (s === 'ON') { if (A.needSync || A.prev !== 'ON') { A.sent = {}; A.needSync = false; } pushState(); }
   if (s === 'LOST' && A.prev !== 'LOST') toast('AT32 通訊中斷：超過 3 秒沒有收到有效回應');
-  if (++A.ticks % 5 === 0) send('HW_QUERY');
-  A.prev = s; render();
+  A.prev = s; pushState(); render();
 }
 
 /* ---- Web Serial ---- */
 async function open(port) {
   await port.open({ baudRate: BAUD });
-  Object.assign(A, { port, run: true, writer: port.writable.getWriter(), lastRx: 0, needSync: true, buf: '', prev: '', sent: {}, info: JSON.stringify(port.getInfo()) });
-  A.timer = setInterval(tick, HB_MS);
+  resetSync();
+  Object.assign(A, { port, run: true, writer: port.writable.getWriter(), lastRx: 0, buf: '', prev: '', ticks: 0,
+    quietUntil: now() + QUIET_MS, info: JSON.stringify(port.getInfo()) });
+  A.timer = startTimer(tick);
   A.loop = (async () => {
     while (port.readable && A.run) {
       A.reader = port.readable.getReader();
@@ -866,54 +957,80 @@ async function open(port) {
           if (done) break;
           A.buf += dec.decode(value, { stream: true });
           let k;
-          while ((k = A.buf.search(/[\r\n]/)) >= 0) { const l = A.buf.slice(0, k).trim(); A.buf = A.buf.slice(k + 1); if (l) onLine(l); }
-          if (A.buf.length > MAXBUF) A.buf = '';       // 沒有換行的過長資料視為無效並丟棄
+          while ((k = A.buf.search(/[\r\n]/)) >= 0) {
+            const l = A.buf.slice(0, k).trim(); A.buf = A.buf.slice(k + 1);
+            if (l) { try { onLine(l); } catch (e) { log('ERR', '處理訊息失敗：' + e.message); } }
+          }
+          if (A.buf.length > MAXBUF) A.buf = '';
         }
       } catch (e) { if (A.run) log('ERR', '讀取錯誤：' + e.message); }
       finally { A.reader.releaseLock(); }
     }
     if (A.run) { toast('AT32 序列埠已中斷（可能被拔除）'); setTimeout(() => close(false), 0); }
   })();
-  tick();
+  render();
 }
 async function connect() {
-  if (!('serial' in navigator)) return toast('此瀏覽器不支援 Web Serial：請用 Chrome 或 Edge，且網址要是 https 或 localhost');
+  if (!('serial' in navigator)) return toast('此瀏覽器不支援 Web Serial：請用 Chrome 或 Edge，並以 localhost 或 https 開啟');
   try { A.want = true; await open(await navigator.serial.requestPort()); }
   catch (e) { A.port = null; A.want = false; toast('無法開啟序列埠：' + e.message + '（若 Tera Term 等程式正在使用，請先關閉）'); }
   render();
 }
 async function close(manual) {
   if (manual) A.want = false;
-  A.run = false; clearInterval(A.timer);
+  A.run = false; if (A.timer) A.timer(); A.timer = null;
+  clearTimeout(A.pump); A.pump = null; A.queue = [];
   try { await A.reader?.cancel(); } catch {}
   try { await A.loop; } catch {}
   try { A.writer?.releaseLock(); } catch {}
   try { await A.port?.close(); } catch {}
-  A.port = A.writer = A.reader = null; A.lastRx = 0; A.prev = ''; render();
+  A.port = A.writer = A.reader = null; A.lastRx = 0; A.prev = ''; render(); drawPanel();
 }
 
-/* ---- 畫面：標題列狀態與通訊紀錄面板 ---- */
+/* ---- 畫面 ---- */
 function render() {
   const p = $e('at32pill'), b = $e('at32btn'); if (!p || !b) return;
-  const T = { OFF: ['AT32：未連接', ''], WAIT: ['AT32：等待回應…', 'var(--wn)'], ON: ['AT32：已連線' + (A.fw ? ' v' + A.fw : ''), 'var(--ok)'], LOST: ['AT32：通訊中斷', 'var(--cr)'] }[state()];
+  const T = { OFF: ['AT32：未連接', ''], WAIT: [now() < A.quietUntil ? 'AT32：同步中（約 3 秒）' : 'AT32：等待回應…', 'var(--wn)'], ON: ['AT32：已連線' + (A.fw ? ' v' + A.fw : ''), 'var(--ok)'], LOST: ['AT32：通訊中斷', 'var(--cr)'] }[state()];
   p.textContent = T[0]; p.style.color = T[1]; p.style.borderColor = T[1];
-  p.title = '點擊顯示通訊紀錄｜無效封包 ' + A.bad + ' 筆';
+  p.title = '點擊開啟 AT32 面板｜無效封包 ' + A.bad + ' 筆';
   b.textContent = A.port ? '中斷 AT32' : '連接 AT32';
+}
+function hwText() {
+  if (!A.hw) return '<p class="note">尚未收到硬體狀態</p>';
+  const f = A.hw.split(','), row = (k, v) => '<div class="row"><span>' + k + '</span><span class="n">' + esc(v) + '</span></div>';
+  return row('顯示頁面', 'PAGE ' + (+f[14] + 1) + ' ' + (PAGE[+f[14]] || '')) + row('無人機／來源', f[4] + (f[5] === 'A' ? '（3D 選取）' : '（目前任務）')) +
+    row('待處理／未審核', f[6] + ' / ' + f[7]) + row('選取任務', f[8] + '（第 ' + f[9] + ' / ' + f[10] + ' 筆）') +
+    row('空域負載／等級', f[11] + '% / ' + f[12]) + row('警報／未讀', f[15] + ' / ' + f[16]) + row('可變電阻 ADC', f[13]);
 }
 function drawPanel() {
   const d = $e('at32log'); if (!d || d.style.display === 'none') return;
-  d.querySelector('pre').textContent = A.log.join('\n'); $e('at32hw').textContent = A.hw ? '最近 ' + A.hw : '尚未收到 HARDWARE_STATUS';
+  d.querySelector('pre').textContent = A.log.join('\n'); $e('at32hw').innerHTML = hwText();
+}
+function testAlert() {
+  S.alerts.unshift({ id: 'EVT-' + String(++S.aid).padStart(4, '0'), key: 'TEST:' + S.aid, time: now(), src: 'MANUAL', drone: '', type: 'TEST', sev: 'WARNING', status: 'OPEN', who: '—', log: [], rec: 0, last: '—' });
+  saveS(); if (S.view === 'alert') go('alert'); pushState();
+  toast(state() === 'ON' ? '已送出測試警報，按板子的按鍵 3 確認' : '已建立測試警報（AT32 尚未連線）');
 }
 function init() {
   const d = document.createElement('div');
   d.id = 'at32log';
-  d.style.cssText = 'display:none;position:fixed;right:12px;bottom:12px;width:520px;max-width:calc(100vw - 24px);background:var(--p1);border:1px solid var(--ln);padding:8px;z-index:50';
-  d.innerHTML = '<div style="display:flex;gap:6px;margin-bottom:6px"><b>AT32 通訊紀錄</b><span style="flex:1"></span><button class="btn" id="at32q">查詢硬體狀態</button></div>' +
-    '<pre style="margin:0;max-height:240px;overflow:auto;font:11px/1.4 ui-monospace,Consolas,monospace;white-space:pre-wrap"></pre><div id="at32hw" style="margin-top:6px;font-size:11px;color:var(--mu)"></div>';
+  d.style.cssText = 'display:none;position:fixed;right:12px;top:56px;width:460px;max-width:calc(100vw - 24px);max-height:calc(100vh - 72px);overflow:auto;background:var(--p1);border:1px solid var(--bl);padding:10px;z-index:15';
+  d.innerHTML = '<div style="display:flex;gap:6px;margin-bottom:6px"><b>AT32 面板</b><span style="flex:1"></span><button class="btn" id="at32x">關閉</button></div>' +
+    '<div id="at32hw"></div><div style="margin:8px 0"><button class="btn" id="at32q">查詢硬體狀態</button><button class="btn pri" id="at32ta">發送測試警報</button></div>' +
+    '<div style="margin-bottom:8px"><span class="note">蜂鳴器測試 </span>' + ['新任務', '警告', '中斷', '錯誤', '狀態'].map((n, i) => '<button class="btn" data-bz="' + (i + 1) + '">' + n + '</button>').join('') + '</div>' +
+    '<p class="note">按鍵 1 切換頁面；按鍵 2 上一筆任務；按鍵 3 有未讀警報時確認警報，否則下一筆任務。<br>LED1 有未審核任務；LED2 連線；LED3 空域警告；LED4 系統異常或未讀警報。</p>' +
+    '<pre style="margin:8px 0 0;max-height:200px;overflow:auto;font:11px/1.4 ui-monospace,Consolas,monospace;white-space:pre-wrap"></pre>';
   document.body.append(d);
   $e('at32btn').onclick = () => A.port ? close(true) : connect();
   $e('at32pill').onclick = () => { d.style.display = d.style.display === 'none' ? 'block' : 'none'; drawPanel(); };
-  $e('at32q').onclick = () => { if (!send('HW_QUERY')) toast('尚未連接 AT32'); };
+  $e('at32x').onclick = () => { d.style.display = 'none'; };
+  $e('at32q').onclick = () => { if (!send('HW_QUERY')) toast('AT32 尚未就緒'); };
+  $e('at32ta').onclick = testAlert;
+  d.addEventListener('click', e => {
+    const n = e.target.dataset.bz; if (!n) return;
+    A.bzSeq = A.bzSeq % 65535 + 1;
+    if (!send('BUZZER_EVENT,' + n + ',' + A.bzSeq)) toast('AT32 尚未就緒');
+  });
   if (navigator.serial) {
     navigator.serial.addEventListener('disconnect', () => { if (A.port) { toast('AT32 已被拔除'); close(false); } });
     navigator.serial.addEventListener('connect', async () => {          // 重新插上同一個裝置：自動重連
