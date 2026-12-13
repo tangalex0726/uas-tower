@@ -207,7 +207,7 @@ function frame(){requestAnimationFrame(frame);const t=performance.now(),dt=Math.
   o.rt.visible=!!V.show.routes&&o.g.visible&&d.plan.length>1&&!d.ground;
   if(d.ground){o.tn=0;o.tr.geometry.setDrawRange(0,0)}else if(t-lastTr>400&&!d.bad&&d.link!=='lost'){if(o.tn>=NT){o.tp.copyWithin(0,3);o.tn=NT-1}o.tp.set([p.x,p.y,p.z],o.tn*3);o.tn++;o.tr.geometry.setDrawRange(0,o.tn);o.tr.geometry.attributes.position.needsUpdate=true}});
  Object.keys(V.d).forEach(k=>{if(!cur.has(k))rmObj(k)});if(t-lastTr>400)lastTr=t;
- const ap=S.apps.filter(a=>a.status==='APPROVED'),sk=ap.map(a=>a.id+a.ver+a.start+wsig(a.wps)).join();
+ const ap=S.apps.filter(a=>a.status==='APPROVED'&&a.end>=now()),sk=ap.map(a=>a.id+a.ver+a.start+wsig(a.wps)).join();
  if(sk!==V.sk){V.sk=sk;V.sched.children.slice().forEach(c=>{V.sched.remove(c);c.geometry.dispose();c.material.dispose()});ap.forEach(a=>V.sched.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints((a.geom||[]).map(q=>P3(q.x,q.z,q.alt))),new THREE.LineBasicMaterial({color:0xF5BD55,transparent:true,opacity:.7}))))}
  wpSync();V.sched.visible=!!V.show.sched;V.zones.visible=!!V.show.zones;V.layers.visible=!!V.show.layers;
  const so=S.sel&&V.d[S.sel];ring.visible=!!(so&&so.g.visible);if(so)ring.position.copy(so.g.position),ring.position.y-=3;
@@ -562,7 +562,7 @@ function svgPrev(q){const X=x=>x*.1+100,Y=z=>100-z*.1,oth=S.apps.filter(o=>o.id!
 /* ---------- 3D 航點圖示 / 預覽航線 ---------- */
 function wpGeo(t){return t==='TAKEOFF'?new THREE.ConeGeometry(2,4,4):t==='LANDING'?new THREE.ConeGeometry(2,4,4).rotateX(Math.PI):t==='STOPOVER'?new THREE.BoxGeometry(3,3,3):t==='MISSION'?new THREE.OctahedronGeometry(2.4):new THREE.SphereGeometry(1.5,10,8)}
 function wpSync(){if(!V.wpg){V.wpg=new THREE.Group();SC.add(V.wpg);V.wpm=[]}V.wpg.visible=!!V.show.wps;
- const F=S.apps.filter(a=>ACTIVE.includes(a.status)||a.id===S.cur),pv=V.prev,ws=S.wpSel;
+ const F=S.apps.filter(a=>(ACTIVE.includes(a.status)&&a.end>=now())||a.id===S.cur),pv=V.prev,ws=S.wpSel;
  const sig=F.map(a=>a.id+'.'+a.ver+'.'+a.start+'.'+a.status+'.'+wsig(a.wps)).join(',')+'|'+S.cur+'|'+(ws?ws.app+ws.i:'')+'|'+(pv?pv.sig:'');if(sig===V.wsig)return;V.wsig=sig;
  V.wpg.children.slice().forEach(c=>{V.wpg.remove(c);disp(c)});V.wpm=[];
  for(const a of F){const P=planOf(a),sel=a.id===S.cur,col=a.status==='APPROVED'?0xF5BD55:0x49B8FF,op=sel?.95:.45;
