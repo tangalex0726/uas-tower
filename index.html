@@ -562,7 +562,7 @@ function svgPrev(q){const X=x=>x*.1+100,Y=z=>100-z*.1,oth=S.apps.filter(o=>o.id!
 /* ---------- 3D 航點圖示 / 預覽航線 ---------- */
 function wpGeo(t){return t==='TAKEOFF'?new THREE.ConeGeometry(2,4,4):t==='LANDING'?new THREE.ConeGeometry(2,4,4).rotateX(Math.PI):t==='STOPOVER'?new THREE.BoxGeometry(3,3,3):t==='MISSION'?new THREE.OctahedronGeometry(2.4):new THREE.SphereGeometry(1.5,10,8)}
 function wpSync(){if(!V.wpg){V.wpg=new THREE.Group();SC.add(V.wpg);V.wpm=[]}V.wpg.visible=!!V.show.wps;
- const F=S.apps.filter(a=>(ACTIVE.includes(a.status)&&a.end>=now())||a.id===S.cur),pv=V.prev,ws=S.wpSel;
+ const F=S.apps.filter(a=>(ACTIVE.includes(a.status)&&a.end>=now())||(a.id===S.cur&&(a.end>=now()||S.view==='plan'||S.view==='request'))),pv=V.prev,ws=S.wpSel;
  const sig=F.map(a=>a.id+'.'+a.ver+'.'+a.start+'.'+a.status+'.'+wsig(a.wps)).join(',')+'|'+S.cur+'|'+(ws?ws.app+ws.i:'')+'|'+(pv?pv.sig:'');if(sig===V.wsig)return;V.wsig=sig;
  V.wpg.children.slice().forEach(c=>{V.wpg.remove(c);disp(c)});V.wpm=[];
  for(const a of F){const P=planOf(a),sel=a.id===S.cur,col=a.status==='APPROVED'?0xF5BD55:0x49B8FF,op=sel?.95:.45;
