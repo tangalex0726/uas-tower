@@ -627,8 +627,8 @@ function openWp(id,i,role){const a=API.getApplicationById(id);if(!a)return;const
  modal(`<h3>${i<0?'新增航點':'編輯航點 #'+(i+1)} · ${a.id}（${role==='TOWER'?'塔台權限':'使用者權限'}）</h3><div class="g4" style="grid-template-columns:1fr 1fr"><div><label>類型</label><select id="w_ty" ${g?'disabled':''} onchange="wpTy()">${Object.keys(WT).filter(k=>g?k===w.type:k!=='TAKEOFF'&&k!=='LANDING').map(k=>`<option value="${k}" ${w.type===k?'selected':''}>${WT[k][0]}</option>`).join('')}</select></div><div><label>名稱</label><input id="w_nm" maxlength="24" value="${esc(w.name)}"></div>
  ${g?`<div style="grid-column:1/-1"><label>場站（起飛／降落點僅能使用場站）</label><select id="w_pad">${pads}</select></div>`:`<div><label>緯度</label><input id="w_la" value="${w.lat}"></div><div><label>經度</label><input id="w_lo" value="${w.lon}"></div><div style="grid-column:1/-1"><label>快速填入場站座標</label><select onchange="wpPad(this.value)"><option value="">—</option>${pads}</select></div><div id="w_altb"><label>預定高度 m（${S.set.minAlt}–${S.set.maxAlt}）</label><input id="w_al" type="number" value="${w.alt}"></div><div><label>停留時間（分鐘）</label><input id="w_dw" type="number" min="0" max="600" value="${w.dwell}"></div><div><label><input type="checkbox" id="w_lk" style="width:auto" ${w.lock?'checked':''}> 鎖定高度（最佳化不得更動）</label></div>`}
  <div style="grid-column:1/-1"><label>任務備註</label><textarea id="w_nt" rows="2">${esc(w.note)}</textarea></div></div><p class="note">中停點：降落至地面停留，期間持續計入空域占用；任務點：空中懸停。位於禁航／限制區（含緩衝）的點會被拒絕。</p><div style="margin-top:8px"><button class="btn pri" onclick="wpSave('${id}',${i},'${role}')">儲存</button><button class="btn" onclick="closeModal()">取消</button></div>`);wpTy()}
-function wpTy(){const t=$('#w_ty'),b=$('#w_altb');if(t&&b)b.style.display=t.value==='STOPOVER'?'none':''}
-function wpPad(k){if(!k)return;const l=LL(PADS[k].x,PADS[k].z);$('#w_la').value=l.lat.toFixed(5);$('#w_lo').value=l.lon.toFixed(5)}
+function wpTy(){const t=$('#w_ty'),b=$('#w_altb');if(t&&b)b.style.display=t.value==='STOPOVER'?'none':'';const d=$('#w_dw');if(t&&d&&t.value==='STOPOVER'&&!(+d.value>0))d.value=5}
+function wpPad(k){if(!k)return;const l=LL(PADS[k].x,PADS[k].z);$('#w_la').value=l.lat.toFixed(5);$('#w_lo').value=l.lon.toFixed(5);const n=$('#w_nm');if(!n.value.trim()||n.value===n.dataset.auto)n.value=n.dataset.auto=k+' '+PADS[k].n}
 function wpSave(id,i,role){const a=API.getApplicationById(id),old=i>=0?a.wps[i]:null,g=old&&(old.type==='TAKEOFF'||old.type==='LANDING');let p;
  if(g)p={name:$('#w_nm').value.trim(),pad:$('#w_pad').value,note:$('#w_nt').value};
  else p={type:$('#w_ty').value,name:$('#w_nm').value.trim(),lat:$('#w_la').value.trim(),lon:$('#w_lo').value.trim(),alt:+$('#w_al').value||0,dwell:+$('#w_dw').value||0,lock:$('#w_lk').checked?1:0,note:$('#w_nt').value};
@@ -934,8 +934,10 @@ function pushState() {
   const i = L.findIndex(a => a.id === A.task), task = i < 0 ? null : L[i];
   sendIfChanged('task', 'TASK_SELECTED,' + (task ? d4(task.id) : '0000') + ',' + Math.min(9999, i + 1) + ',' + pend);
 
+  // 沒有待處理任務時，改顯示目前選取（或最近一筆已核准）申請的無人機，不再直接 0000
+  const dtask = task || S.apps.find(a => a.id === S.cur) || S.apps.filter(a => a.status === 'APPROVED').sort((a, b) => a.start - b.start)[0] || null;
   const picked = S.sel && S.T.find(x => x.uid === S.sel);       // 3D 空域點選的飛行器優先
-  sendIfChanged('drone', 'DRONE_ID,' + (picked ? d4(picked.id) + ',A' : (task ? d4(task.drone) : '0000') + ',T'));
+  sendIfChanged('drone', 'DRONE_ID,' + (picked ? d4(picked.id) + ',A' : (dtask ? d4(dtask.drone) : '0000') + ',T'));
 
   const c = cap(), pct = Math.max(0, Math.min(100, Math.round(Number.isFinite(c.p) ? c.p * 100 : 0)));
   sendIfChanged('load', 'AIRSPACE_LOAD,' + pct + ',' + levelOf(pct));
